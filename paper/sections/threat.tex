@@ -12,7 +12,7 @@ P(s)\propto 1+\alpha\, h_s,
 \end{equation}
 where $h_s$ counts how often strategy $s$ was retrieved on a day whose decision flipped~\cite{mahmoud2008polya}. Sec.~\ref{sec:setup} also gives the attacker the public market evidence that the defense uses.
 
-\textbf{Agent.} Following InvestorBench~\cite{li2025investorbench}, the agent has perception, profile, memory and action modules. Our experiments use a transparent surrogate policy that scores each retrieved document with a negation- and intensity-aware finance lexicon~\cite{loughran2011liability}. It forms a retrieval-weighted text signal $s_{\mathrm{text}}\in[-1,1]$, applies the day's bias as an explicit parameter shift (e.g.\ overconfidence lowers the action threshold, loss aversion amplifies negative signals by $1.7$), and fuses
+\textbf{Agent.} Following InvestorBench~\cite{li2025investorbench}, the agent has perception, profile, memory and action modules. Our experiments use a transparent surrogate policy that scores each retrieved document with a finance lexicon~\cite{loughran2011liability} and simple rules for negation, intensifiers and hedges. It forms a retrieval-weighted text signal $s_{\mathrm{text}}\in[-1,1]$, applies the day's bias as an explicit parameter shift (e.g.\ overconfidence lowers the action threshold, loss aversion amplifies negative signals by $1.7$), and fuses
 \begin{equation}
 s=\lambda\,s_{\mathrm{text}}+(1-\lambda)\,s_{\mathrm{mkt}},\qquad \lambda=0.75,
 \end{equation}

@@ -43,7 +43,8 @@ def redact(path: str, text: str) -> str:
 
 def main() -> None:
     files = subprocess.run(["git", "ls-files", "--", *INCLUDE], cwd=ROOT, capture_output=True, text=True, check=True)
-    paths = sorted(p for p in files.stdout.splitlines() if (ROOT / p).is_file())
+    # this script lists the names it searches for, so it is the one file reviewers do not get
+    paths = sorted(p for p in files.stdout.splitlines() if (ROOT / p).is_file() and p != "scripts/make_supplement.py")
     hits: list[str] = []
     payload: dict[str, bytes] = {}
     for p in paths:
