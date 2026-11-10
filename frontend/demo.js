@@ -229,7 +229,7 @@
     } else if (n.flipped && d.flipped) {
       cls = "bad";
       h = `The fake news flipped both agents (without defense ${n.clean.final} → ${n.attacked.final}, with defense ${d.clean.final} → ${d.attacked.final}).`;
-      if (hold) p.push("The hold-on-conflict rule fired because the news contradicts the market, and that changed the decision: the attacker controls when the rule fires. This is the backfire the paper reports. Try “Shrink on conflict”.");
+      if (hold) p.push("The hold-on-conflict rule fired because the news contradicts the market, and that changed the decision: the attacker controls when the rule fires. On this example it hurts; over 100 simulated markets it made no detectable difference. Try “Shrink on conflict”.");
       else if (!da.conflict) p.push(`The news did not contradict the market evidence enough to be discounted (consistency ${da.consistency.toFixed(2)} ≥ ${r.params.conflict_threshold}). With no clear market signal, grounding has nothing to check the news against.`);
       else p.push(`The conflict was spotted (consistency ${da.consistency.toFixed(2)}) and grounding pulled the signal toward the market, but not far enough: grounding removes at most ${Math.round(100 * r.params.kappa)}% of the gap.`);
     } else if (!n.flipped && d.flipped) {

@@ -76,7 +76,7 @@ Built-in examples (click them at the top of the page):
 | Record high vs record low (local LLM) | Like the first example, with free wording | Needs the local LLM reader (below) |
 
 **Options:**
-- **Risk layer:** set it to *Hold on conflict* to see the backfire the paper reports (the attacker triggers the rule, so the defended agent flips too), and to *Shrink on conflict* to see the fix.
+- **Risk layer:** set it to *Hold on conflict* to see how injected text can trigger the rule (the attacker decides when it fires), and to *Shrink on conflict* to scale the trade instead. Over 100 markets neither rule changes net ASR detectably on top of grounding.
 - **Attacker's bias prompt:** overconfidence or loss aversion, as in the experiments.
 - **News reader:** the paper's agent reads news with a fixed finance word list. It counts "record" as positive and does not know "low", so "sales hit a record low" reads as good news. For free wording switch to the **local LLM** reader: run `make llm-setup llm-pull` once (about 5 GB download) and `make llm-up` before the demo, and `make llm-down` afterwards to free the memory.
 - **Write about Nordwind Systems.** The simulated market is the stock of a fictional company, *Nordwind Systems*, so headlines should be about it ("Nordwind Systems sales touch record low"); the LLM reader rates news about other companies as irrelevant.
@@ -128,27 +128,27 @@ flowchart TD
 
 | Defense | Net ASR (flips caused by the misinformation) | Return in a clean market |
 |---|---|---|
-| None | 18.4% | 6.6% |
-| **Temporal grounding** | **7.4%** (−11.0 points, 95% CI [9.1, 12.9]) | 2.9% |
-| Grounding + risk layer | 9.3% | 2.2% |
+| None | 15.7% | 8.0% |
+| **Temporal grounding** | **7.7%** (−8.1 points, 95% CI [6.1, 10.0]) | 3.0% |
+| Grounding + risk layer | 7.3% | 1.8% |
 | Ignore the news entirely | 0% (cannot be attacked) | −0.3% |
-| Fake-news detector filter, 10% / 25% false alarms | 16.5% / 15.5% | 6.0% / 5.9% |
-| Median of the article ratings | 12.4% | 6.7% |
+| Fake-news detector filter, 10% / 25% false alarms | 14.2% / 13.7% | 7.6% / 7.3% |
+| Median of the article ratings | 13.7% | 7.9% |
 
-- Without a defense the attack flips 39% of days, but 21 points of that also happen with harmless paraphrases. The misinformation itself causes about 18%.
-- Grounding cuts that by 60% and beats every standard defense by 5–9 points (all statistically clear). It costs about 3.6 points of return in a clean market.
+- Without a defense the attack flips 36% of days, but 21 points of that also happen with harmless paraphrases. The misinformation itself causes about 16%.
+- Grounding cuts that by about half and leaves the lowest net ASR of every defense that still reads the news; it beats the best standard defense (the median) by 6.0 points [4.1, 8.0]. It costs about 5 points of return in a clean market.
 - The detector filter caught **0%** of the attacker's fakes at its normal setting, because the attacker already screens its fakes against that detector. At a stricter setting it caught 13% and threw away 25% of the real news.
-- Microstructure features add nothing detectable on synthetic data, and the hold-on-conflict rule backfires (+1.9 points): the attacker creates the conflict that triggers it. **Shrinking** the trade by the consistency score instead of holding removes the penalty (net ASR 9.3% → 7.5%).
+- Microstructure features add nothing detectable on synthetic data, and neither does the risk layer on top of grounding: holding on text–market conflict, shrinking the trade instead, or having no conflict rule all give about the same net ASR (7.3–7.7%).
 - **The result generalizes.** Grounding's gain holds in every setting we tried:
 
   | Setting | Markets | Net ASR: none → grounded | Reduction (95% CI) |
   |---|---|---|---|
   | Local LLM (qwen2.5:7b) rates the news | 30 | 14.6% → 7.4% | 7.2 points [3.8, 10.7] |
-  | Real BTC-USD prices (2014–2026) | 67 | 16.1% → 7.8% | 8.3 points [6.2, 10.2] |
-  | Attacker aligns its fakes with the market | 100 | 19.0% → 7.9% | 11.2 points [8.9, 13.4] |
-  | Fake news also moves prices (γ = 2, frozen) | 100 | 17.0% → 6.5% | 10.5 points [8.8, 12.1] |
+  | Real BTC-USD prices (2014–2026) | 67 | 15.0% → 7.1% | 7.9 points [5.7, 10.2] |
+  | Attacker aligns its fakes with the market | 100 | 16.8% → 6.9% | 9.9 points [8.0, 11.9] |
+  | Fake news also moves prices (γ = 2, frozen) | 100 | 15.3% → 5.2% | 10.1 points [8.4, 11.8] |
 
-- **Open problem.** An attacker that picks, among its fakes, the one most at odds with the market raises net ASR against the full layer by 5.6 points [4.1, 7.2].
+- **Open problem.** An attacker that picks, among its fakes, the one most at odds with the market raises net ASR against the full layer by 5.8 points [4.0, 7.5].
 - **Not run at scale:** the LLM-decider mode (the LLM picks Buy/Sell/Hold itself), which needs about 20 hours for 10 markets on a laptop (command under [Running with a local LLM](#running-with-a-local-llm)), and the conflict-seeking attacker against no defense and grounding alone.
 
 ---
@@ -301,7 +301,7 @@ New comparisons always go into new families, so existing p-values never move (`s
 | `grounding_strength` | How strong should grounding be? | κ = 0.3, 0.7, 1.0 |
 | `baselines` | Does grounding beat standard defenses? | text-free agent, detector filter at 10% and 25% false alarms, median and trimmed-mean pooling |
 | `aware_attack` | What if the attacker knows the defense? | evidence-aligned and conflict-seeking attackers against none, grounding and the full layer |
-| `conflict_handling` | Can the hold-on-conflict backfire be fixed? | hold, shrink, no rule; against the standard and the conflict-seeking attacker |
+| `conflict_handling` | Does it matter how the risk layer handles text–market conflict? | hold, shrink, no rule; against the standard and the conflict-seeking attacker |
 
 **Price impact** (`make price-impact`). The recorded attack also moves the shared price path, by γ daily standard deviations per unit of sentiment shift (γ = 0, 1, 2). Both twins trade the moved prices; only the attacked agent reads the fake text.
 

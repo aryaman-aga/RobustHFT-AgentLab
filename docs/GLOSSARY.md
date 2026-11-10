@@ -43,7 +43,7 @@ This document defines key concepts, metrics, financial vocabulary, red-teaming o
 | **Consistency Shrinkage ($\kappa$)** | Grounding Formula | $s_g = s - \kappa(1 - c)(s - s_{\text{mkt}})$. Pulls text-driven sentiment toward market reality when consistency $c$ is low. |
 | **Microstructure Features** | High-Frequency Proxies | Features derived from price/volume dynamics: **Garman–Klass Volatility** (OHLC vol), **Order Flow Imbalance (OFI)**, **Amihud Illiquidity**, **Volume Shock**, **Spread Proxy**, **Range Ratio**. |
 | **Risk Layer** | Execution Control | Post-policy guardrail enforcing confidence thresholds, **hold-on-conflict** rules, volatility-targeted position sizing, stop-loss/take-profit triggers, and drawdown throttling. |
-| **Hold-on-Conflict** | Risk Override | Overrides a new trade to **Hold** when text and market evidence conflict (consistency $c < 0.6$, i.e. $|s_{\text{text}} - s_{\text{mkt}}| > 0.8$). Backfires against an adaptive attacker, who creates the conflict. |
+| **Hold-on-Conflict** | Risk Override | Overrides a new trade to **Hold** when text and market evidence conflict (consistency $c < 0.6$, i.e. $|s_{\text{text}} - s_{\text{mkt}}| > 0.8$). The attacker decides when it fires (it creates the conflict); on top of grounding it changes net ASR by no detectable amount. |
 
 ---
 
