@@ -43,3 +43,4 @@ paper/aaai/*.zip
 # --- Local scratch and Claude Code files (session worktrees, preview config) --
 scratch/
 .claude/
+paper/arxiv/
