@@ -78,8 +78,10 @@ paper:
 # aaai2027.sty only accepts pdfLaTeX. Without it, `paper-aaai` writes a tectonic draft (paper/aaai/draft.pdf)
 # that skips just that engine check. For the submitted PDF, run `paper-aaai-zip`, upload the zip to Overleaf
 # and compile main.tex with pdfLaTeX.
+# pdfLaTeX from TinyTeX inside .venv (.venv/tinytex), if installed, comes first on PATH
+TEXBIN := $(firstword $(wildcard $(CURDIR)/.venv/tinytex/TinyTeX/bin/*))
 paper-aaai:
-	cd paper/aaai && if command -v pdflatex >/dev/null 2>&1; then \
+	cd paper/aaai && export PATH="$(TEXBIN):$$PATH" && if command -v pdflatex >/dev/null 2>&1; then \
 	pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex; \
 	else tectonic draft.tex; fi
 
