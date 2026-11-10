@@ -25,9 +25,10 @@ KEYWORDS = [
 ]
 TLDR = (  # {RelCutGroundedNet} is filled in from the generated numbers
     "Grounding an LLM trading agent's reading of the news in market evidence the attacker cannot edit cuts "
-    "misinformation-driven attack success by about {RelCutGroundedNet}%, beats detection filtering and robust "
-    "aggregation, and holds with a local LLM, on real BTC-USD prices and under price impact."
+    "misinformation-driven attack success by about {RelCutGroundedNet}% and beats detection filtering and robust "
+    "aggregation."
 )
+TLDR_MAX = 250  # OpenReview rejects longer TL;DRs
 
 
 def load_macros() -> dict[str, str]:
@@ -60,6 +61,8 @@ def main() -> None:
     macros = load_macros()
     abstract = to_plain((PAPER / "sections" / "abstract.tex").read_text(), macros)
     tldr = TLDR.format(RelCutGroundedNet=macros["RelCutGroundedNet"])
+    if len(tldr) > TLDR_MAX:
+        raise ValueError(f"TL;DR is {len(tldr)} characters; OpenReview allows {TLDR_MAX}")
     out = PAPER / "aaai" / "openreview.md"
     out.write_text(
         "# OpenReview submission form (FinFM @ AAAI-27)\n\n"
