@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 
 
 def get_logger(name: str = "rhal", level: int = logging.INFO) -> logging.Logger:
+    """Stdout logger. RHAL_QUIET=1 keeps only warnings, so progress bars stay readable (scripts/rerun_all.py)."""
+    if os.environ.get("RHAL_QUIET") == "1":
+        level = max(level, logging.WARNING)
     logger = logging.getLogger(name)
     if not logger.handlers:
         h = logging.StreamHandler(sys.stdout)

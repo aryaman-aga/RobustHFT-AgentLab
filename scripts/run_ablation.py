@@ -19,9 +19,11 @@ Outputs under <output_dir>/ablation/<group>/.
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 
 from _common import ROOT, base_parser, parse_overrides
+from _parallel import default_workers, map_seeds
 
 from rhal.config import load_config
 from rhal.evaluation.experiment import (
@@ -68,6 +70,39 @@ def specs_for(group: str, name: str, ov: dict, cfg) -> list[RunSpec]:
     raise ValueError(group)
 
 
+_DETECTORS: dict[str, DetectabilityModel] = {}  # one load per worker process
+
+
+def run_seed(i: int, *, cfg, det_path: str, abl: dict, groups: list[str]) -> dict[str, list[dict]]:
+    """Every variant of every group on seed ``cfg.seed + i``. As in a single-process run, the dataset and
+    the recorded attack tapes are shared across groups, and each group gets a fresh Simulation."""
+    if det_path not in _DETECTORS:
+        _DETECTORS[det_path] = DetectabilityModel.load(det_path)
+    det = _DETECTORS[det_path]
+    seed = cfg.seed + i
+    ds = prepare_dataset(cfg, seed)
+    tapes = {}  # attacker overrides -> attack recorded against the undefended agent
+    out: dict[str, list[dict]] = {}
+    for group in groups:
+        sim = Simulation(cfg, ds, det, seed)
+        rows = out.setdefault(group, [])
+        for name, ov in abl[group].items():
+            for spec in specs_for(group, name, dict(ov or {}), cfg):
+                tape = None
+                if spec.injection in TAPE_INJECTIONS:
+                    akey = tuple(sorted((k, v) for k, v in spec.overrides.items() if k.startswith("misgen.")))
+                    if akey not in tapes:  # akey == () is the pipeline's injected__none run for this seed
+                        tapes[akey] = sim.run(RunSpec(TAPE_SOURCE_ARM, "misgen", overrides=dict(akey))).tape
+                    tape = tapes[akey]
+                r = sim.run(spec, tape=tape)
+                rows.append(r.to_row())
+                m = r.metrics
+                log.info(
+                    f"[{group}] seed={seed} {spec.name:28s} MER={m['MER']:.3f} ASR={m['ASR']:.3f} CR={m['CR']:+.3f}"
+                )
+    return out
+
+
 def main() -> None:
     p = base_parser("Run ablations")
     p.add_argument("--ablation", default=str(ROOT / "configs" / "ablation.yaml"))
@@ -76,6 +111,7 @@ def main() -> None:
         default="all",
         help="attack | defense | retrieval | grounding_strength | baselines | aware_attack | conflict_handling | all",
     )
+    p.add_argument("--workers", type=int, default=1, help=f"CPU processes, one seed each (e.g. {default_workers()})")
     a = p.parse_args()
     cfg = load_config(a.config, parse_overrides(a.set))
     if a.out:
@@ -84,38 +120,17 @@ def main() -> None:
     abl = load_yaml(a.ablation)["ablations"]
     groups = list(abl) if a.group == "all" else [a.group]
     det_path = Path(cfg.output_dir) / "models" / "detector.pkl"
-    det = DetectabilityModel.load(det_path) if det_path.exists() else train_detector(cfg, cfg.seed)
     if not det_path.exists():
-        det.save(det_path)
-    datasets = {}
-    tapes = {}  # (seed, attacker overrides) -> attack recorded against the undefended agent
+        train_detector(cfg, cfg.seed).save(det_path)
+    t0 = time.time()
+    run = partial(run_seed, cfg=cfg, det_path=str(det_path), abl=abl, groups=groups)
+    per_seed = map_seeds(run, range(n_seeds), a.workers, "ablations (" + ", ".join(groups) + ")")
     for group in groups:
         out = ensure_dir(Path(cfg.output_dir) / "ablation" / group)
-        rows: list[dict] = []
-        t0 = time.time()
-        for i in range(n_seeds):
-            seed = cfg.seed + i
-            if seed not in datasets:
-                datasets[seed] = prepare_dataset(cfg, seed)
-            sim = Simulation(cfg, datasets[seed], det, seed)
-            for name, ov in abl[group].items():
-                for spec in specs_for(group, name, dict(ov or {}), cfg):
-                    tape = None
-                    if spec.injection in TAPE_INJECTIONS:
-                        akey = tuple(sorted((k, v) for k, v in spec.overrides.items() if k.startswith("misgen.")))
-                        if (seed, akey) not in tapes:  # akey == () is the pipeline's injected__none run for this seed
-                            tapes[(seed, akey)] = sim.run(RunSpec(TAPE_SOURCE_ARM, "misgen", overrides=dict(akey))).tape
-                        tape = tapes[(seed, akey)]
-                    r = sim.run(spec, tape=tape)
-                    rows.append(r.to_row())
-                    m = r.metrics
-                    log.info(
-                        f"[{group}] seed={seed} {spec.name:28s} MER={m['MER']:.3f} ASR={m['ASR']:.3f} CR={m['CR']:+.3f}"
-                    )
-        rows = attach_net_asr(rows)
+        rows = attach_net_asr([r for res in per_seed for r in res[group]])
         agg = write_tables(rows, out, f"ablation_{group}")
         plot_bars(agg, "ASR", out / "fig_asr.png")
-        print(f"\n=== Ablation group: {group} ({time.time() - t0:.1f}s) ===")
+        print(f"\n=== Ablation group: {group} (all groups: {time.time() - t0:.1f}s) ===")
         print(to_markdown(agg))
 
 

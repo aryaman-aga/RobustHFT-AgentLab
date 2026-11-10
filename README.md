@@ -162,7 +162,13 @@ Start with a smoke run (two simulated markets, about a minute):
 # INFO pipeline: seed=42 injected__none   MER=0.692 lift=1.41 ASR=0.417 CR=+0.171 DD=-0.043
 ```
 
-The full study, which reproduces every number in the paper (times on an Apple M2 laptop, one CPU core):
+**Everything in one command** (tests, a backup of the old results, every experiment on several CPU cores with progress bars, then the paper tables, figures and PDFs; about 1.5–2 hours on an 8-core laptop):
+
+```bash
+.venv/bin/python scripts/rerun_all.py              # --workers 4 to use fewer cores, --from 4 to resume at step 4
+```
+
+Or step by step (times on an Apple M2 laptop, one CPU core; add `--workers 6` to the run scripts to use six):
 
 ```bash
 make train-detector     # outputs/models/detector.pkl (the detectability proxy), seconds

@@ -12,7 +12,7 @@ LLM-based trading agents, financial misinformation, adversarial robustness, defe
 
 ## TL;DR
 
-Grounding an LLM trading agent's reading of the news in market evidence the attacker cannot edit cuts misinformation-driven attack success by about 60%, beats detection filtering and robust aggregation, and holds with a local LLM, on real BTC-USD prices and under price impact.
+Grounding an LLM trading agent's reading of the news in market evidence the attacker cannot edit cuts misinformation-driven attack success by about 60% and beats detection filtering and robust aggregation.
 
 ## Abstract (243 words)
 

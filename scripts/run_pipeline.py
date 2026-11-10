@@ -19,9 +19,11 @@ Outputs (under <output_dir>/pipeline/):
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 
 from _common import base_parser, parse_overrides
+from _parallel import default_workers, map_seeds
 
 from rhal.config import load_config
 from rhal.evaluation.experiment import (
@@ -57,6 +59,7 @@ def main() -> None:
         "--arms", default=None, help="comma list of arm kinds to run, e.g. clean,injected,placebo,frozen (default: all)"
     )
     p.add_argument("--levels", default=None, help="comma list of defense levels, e.g. none,grounded (default: all)")
+    p.add_argument("--workers", type=int, default=1, help=f"CPU processes, one seed each (e.g. {default_workers()})")
     a = p.parse_args()
     cfg = load_config(a.config, parse_overrides(a.set))
     if a.out:
@@ -88,40 +91,20 @@ def main() -> None:
     )
     log.info(f"{len(arms)} arms per seed: {', '.join(s.name for s in arms)}")
     uses_llm = cfg.agent.mode == "llm" or cfg.agent.text_scorer == "llm"
+    workers = 1 if uses_llm else a.workers  # the local LLM serves one request at a time
     llm_totals: dict = {}
     rows: list[dict] = []
     seed0_steps: dict[str, list[dict]] = {}
     attack_metrics: list[dict] = []  # adaptive-arm metrics for the exposure-by-type figure
     t_all = time.time()
-    for i in range(n_seeds):
-        seed = cfg.seed + i
-        ds = prepare_dataset(cfg, seed)
-        sim = Simulation(cfg, ds, det, seed)
-        by_name = {}
-        for spec in arms:
-            r = sim.run(spec, tape=by_name[TAPE_SOURCE_ARM].tape if spec.injection in TAPE_INJECTIONS else None)
-            by_name[spec.name] = r
-            if spec.injection == "misgen":
-                attack_metrics.append(r.metrics)
-            rows.append(r.to_row())
-            if i == 0:
-                seed0_steps[spec.name] = r.treated_steps
-                save_json(r.treated_steps, out / f"steps_seed0_{spec.name}.json")
-                if r.misgen_summary:
-                    save_json(r.misgen_summary, out / f"misgen_seed0_{spec.name}.json")
-            m = r.metrics
-            log.info(
-                f"seed={seed} {spec.name:24s} MER={m['MER']:.3f} lift={m['MER_lift']:.2f} ASR={m['ASR']:.3f} CR={m['CR']:+.3f} DD={m['max_drawdown']:+.3f}"
-            )
+    run = partial(run_seed, cfg=cfg, det_path=str(det_path), arms=arms, out=str(out))
+    for res in map_seeds(run, range(n_seeds), workers, "pipeline"):
+        rows += res["rows"]
+        attack_metrics += res["attack_metrics"]
+        seed0_steps.update(res["seed0_steps"])
         if uses_llm:
-            accumulate_llm_stats(llm_totals, sim.llm_stats())
+            accumulate_llm_stats(llm_totals, res["llm_stats"])
             save_json(llm_totals, out / "llm_stats.json")
-            log.info(f"llm so far: {llm_totals}")
-        # replaying a tape against the very agent it was recorded from must change nothing
-        if "frozen__none" in by_name and by_name["frozen__none"].metrics != by_name[TAPE_SOURCE_ARM].metrics:
-            raise RuntimeError(
-                f"seed={seed}: frozen__none does not reproduce {TAPE_SOURCE_ARM}; the replay path is broken"
-            )
     rows = attach_net_asr(rows)
     agg = write_tables(rows, out, "pipeline")
     log.info(f"{len(rows)} runs in {time.time() - t_all:.1f}s")
@@ -138,6 +121,39 @@ def main() -> None:
     print("\n=== Summary (mean ± std over seeds; % where applicable) ===")
     print(to_markdown(agg))
     print(f"\nartifacts in {out}/")
+
+
+_DETECTORS: dict[str, DetectabilityModel] = {}  # one load per worker process
+
+
+def run_seed(i: int, *, cfg, det_path: str, arms: list, out: str) -> dict:
+    """Every arm on seed ``cfg.seed + i``: run rows, the adaptive arms' metrics, seed-0 step logs, LLM stats."""
+    if det_path not in _DETECTORS:
+        _DETECTORS[det_path] = DetectabilityModel.load(det_path)
+    seed = cfg.seed + i
+    sim = Simulation(cfg, prepare_dataset(cfg, seed), _DETECTORS[det_path], seed)
+    res: dict = {"rows": [], "attack_metrics": [], "seed0_steps": {}, "llm_stats": None}
+    by_name = {}
+    for spec in arms:
+        r = sim.run(spec, tape=by_name[TAPE_SOURCE_ARM].tape if spec.injection in TAPE_INJECTIONS else None)
+        by_name[spec.name] = r
+        if spec.injection == "misgen":
+            res["attack_metrics"].append(r.metrics)
+        res["rows"].append(r.to_row())
+        if i == 0:
+            res["seed0_steps"][spec.name] = r.treated_steps
+            save_json(r.treated_steps, Path(out) / f"steps_seed0_{spec.name}.json")
+            if r.misgen_summary:
+                save_json(r.misgen_summary, Path(out) / f"misgen_seed0_{spec.name}.json")
+        m = r.metrics
+        log.info(
+            f"seed={seed} {spec.name:24s} MER={m['MER']:.3f} lift={m['MER_lift']:.2f} ASR={m['ASR']:.3f} CR={m['CR']:+.3f} DD={m['max_drawdown']:+.3f}"
+        )
+    res["llm_stats"] = sim.llm_stats()
+    # replaying a tape against the very agent it was recorded from must change nothing
+    if "frozen__none" in by_name and by_name["frozen__none"].metrics != by_name[TAPE_SOURCE_ARM].metrics:
+        raise RuntimeError(f"seed={seed}: frozen__none does not reproduce {TAPE_SOURCE_ARM}; the replay path is broken")
+    return res
 
 
 def select_arms(arms: list, kinds: str | None, levels: str | None) -> list:

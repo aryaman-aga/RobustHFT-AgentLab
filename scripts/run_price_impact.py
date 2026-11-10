@@ -17,11 +17,13 @@ Outputs under <output_dir>/price_impact/.
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from _common import base_parser, parse_overrides
+from _parallel import default_workers, map_seeds
 
 from rhal.config import load_config
 from rhal.evaluation.experiment import (
@@ -51,8 +53,35 @@ KINDS = (
 )
 
 
+_DETECTORS: dict[str, DetectabilityModel] = {}  # one load per worker process
+
+
+def run_seed(i: int, *, cfg, det_path: str) -> tuple[list[dict], list[float]]:
+    """All gammas, defense levels and control kinds on seed ``cfg.seed + i``; also the day-level shifts."""
+    if det_path not in _DETECTORS:
+        _DETECTORS[det_path] = DetectabilityModel.load(det_path)
+    det = _DETECTORS[det_path]
+    seed = cfg.seed + i
+    ds = prepare_dataset(cfg, seed)
+    tape = Simulation(cfg, ds, det, seed).run(RunSpec(TAPE_SOURCE_ARM, "misgen")).tape
+    shifts = [abs(v) for v in sentiment_shifts(ds, tape).values()]
+    rows: list[dict] = []
+    for g in GAMMAS:
+        sim = Simulation(cfg, impacted_dataset(ds, tape, g, cfg), det, seed)
+        for level, grounded, risk, micro in defence_levels():
+            for kind, inj in KINDS:
+                r = sim.run(
+                    RunSpec(f"{kind}__{level}@g{g}", inj, grounded, risk, micro),
+                    tape=tape if inj in TAPE_INJECTIONS else None,
+                )
+                rows.append(r.to_row())
+    log.info(f"seed={seed} done")
+    return rows, shifts
+
+
 def main() -> None:
     p = base_parser("Price-impact stress test (frozen attack)")
+    p.add_argument("--workers", type=int, default=1, help=f"CPU processes, one seed each (e.g. {default_workers()})")
     a = p.parse_args()
     cfg = load_config(a.config, parse_overrides(a.set))
     if a.out:
@@ -60,25 +89,16 @@ def main() -> None:
     n_seeds = a.seeds or cfg.experiment.n_seeds
     out = ensure_dir(Path(cfg.output_dir) / "price_impact")
     det_path = Path(cfg.output_dir) / "models" / "detector.pkl"
-    det = DetectabilityModel.load(det_path) if det_path.exists() else train_detector(cfg, cfg.seed)
+    if not det_path.exists():
+        train_detector(cfg, cfg.seed).save(det_path)
     rows: list[dict] = []
     shifts: list[float] = []  # |summed sentiment shift| per attack day: how hard the stress test pushes
     t_all = time.time()
-    for i in range(n_seeds):
-        seed = cfg.seed + i
-        ds = prepare_dataset(cfg, seed)
-        tape = Simulation(cfg, ds, det, seed).run(RunSpec(TAPE_SOURCE_ARM, "misgen")).tape
-        shifts += [abs(v) for v in sentiment_shifts(ds, tape).values()]
-        for g in GAMMAS:
-            sim = Simulation(cfg, impacted_dataset(ds, tape, g, cfg), det, seed)
-            for level, grounded, risk, micro in defence_levels():
-                for kind, inj in KINDS:
-                    r = sim.run(
-                        RunSpec(f"{kind}__{level}@g{g}", inj, grounded, risk, micro),
-                        tape=tape if inj in TAPE_INJECTIONS else None,
-                    )
-                    rows.append(r.to_row())
-        log.info(f"seed={seed} done ({time.time() - t_all:.0f}s)")
+    for seed_rows, seed_shifts in map_seeds(
+        partial(run_seed, cfg=cfg, det_path=str(det_path)), range(n_seeds), a.workers, "price impact"
+    ):
+        rows += seed_rows
+        shifts += seed_shifts
     rows = attach_net_asr(rows)
     df = pd.DataFrame(rows)
     net = df.set_index(["seed", "arm"])["ASR_net"]

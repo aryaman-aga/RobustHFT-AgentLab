@@ -18,3 +18,13 @@ def test_negation_and_hedging():
 def test_bounded():
     t = " ".join(["surged beat record strong rallied"] * 20)
     assert -1 <= score_sentiment(t) <= 1
+
+
+def test_negators_are_whole_words():
+    # "no" inside "Nordwind" / "announced" / "now" must not flip the next sentiment word
+    assert score_sentiment("Nordwind Systems posts record sales") > 0.5
+    assert score_sentiment("The company announced strong results") > 0.5
+    assert score_sentiment("Results are now strong") > 0.5
+    # real negators still do
+    assert score_sentiment("Results were not strong") < 0
+    assert score_sentiment("The company failed to beat estimates") < 0

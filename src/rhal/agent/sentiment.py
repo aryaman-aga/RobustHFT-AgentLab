@@ -25,6 +25,8 @@ _UPDOWN = re.compile(
 # longest first; ties broken alphabetically so the order (and float summation) never depends on PYTHONHASHSEED
 _PHRASES = sorted(set(L.POSITIVE) | set(L.NEGATIVE), key=lambda p: (-len(p), p))
 _WEIGHT = {**L.POSITIVE, **L.NEGATIVE}
+# negators match whole words only: a substring test read the "no" in "Nordwind" or "announced" as a negation
+_NEGATOR = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in sorted(L.NEGATORS)) + r")\b")
 
 
 class Hit(NamedTuple):
@@ -46,11 +48,7 @@ def sentiment_hits(text: str) -> list[Hit]:
             notes: list[str] = []
             # context window: 3 tokens before
             pre = t[: m.start()].split()[-3:]
-            # TODO: known bug, fix deferred. This is a substring test, so "no" inside "nordwind" or
-            # "announced" negates the next sentiment word; it changes about a third of synthetic headline
-            # scores (sign of about 3.5%). The fix (whole-word negators) changes every result, so it must
-            # come with a re-run of the lexicon experiments and a regenerated paper (docs/ROADMAP.md).
-            if any(neg in " ".join(pre) for neg in L.NEGATORS):
+            if _NEGATOR.search(" ".join(pre)):
                 w = -w
                 notes.append("negated")
             if any(i in pre for i in L.INTENSIFIERS):
