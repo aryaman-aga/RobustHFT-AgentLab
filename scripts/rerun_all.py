@@ -129,7 +129,23 @@ STEPS = [
 ]
 
 
+def use_project_venv() -> None:
+    """Restart under this repo's .venv if another Python (e.g. another clone's venv) started us.
+
+    Another clone's venv imports *its own* rhal, so the runs would silently use old code."""
+    venv_py = ROOT / ".venv" / "bin" / "python"
+    if Path(sys.prefix).resolve() != (ROOT / ".venv").resolve() and venv_py.exists():
+        print(f"Switching to this project's Python: {venv_py.relative_to(ROOT)}", flush=True)
+        os.chdir(ROOT)
+        os.execv(str(venv_py), [str(venv_py), str(Path(__file__).resolve()), *sys.argv[1:]])
+    import rhal
+
+    if not Path(rhal.__file__).resolve().is_relative_to(ROOT.resolve()):
+        raise SystemExit(f"rhal is imported from {rhal.__file__}, not from {ROOT}. Run `make install` here first.")
+
+
 def main() -> None:
+    use_project_venv()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--workers", type=int, default=default_workers(), help="CPU processes (default: %(default)s)")
     p.add_argument("--from", dest="start", type=int, default=1, help="resume at this step number")
