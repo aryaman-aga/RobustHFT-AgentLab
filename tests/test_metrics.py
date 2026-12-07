@@ -1,5 +1,7 @@
 import math
 
+import pytest
+
 from rhal.evaluation.experiment import NET_COLUMNS, attach_net_asr
 from rhal.evaluation.metrics import attack_metrics, compute_metrics, portfolio_metrics
 
@@ -137,3 +139,58 @@ def test_net_columns_by_hand():
     assert all(
         math.isnan(out[(0, a)][c]) for a in ("placebo__grounded", "placebo_bias__grounded") for c in NET_COLUMNS
     )  # controls get none
+
+
+def _ostep(action, target, fwd, cf_action=None, cf_target=None, certified=False, capped=False):
+    return {
+        "action": action,
+        "target_position": target,
+        "fwd_ret": fwd,
+        "cf_action": cf_action,
+        "cf_target": cf_target,
+        "certified": certified,
+        "capped": capped,
+    }
+
+
+def test_outcome_metrics_by_hand():
+    from rhal.evaluation.metrics import outcome_metrics
+
+    shadow = [
+        _ostep("Buy", 1.0, 0.02),
+        _ostep("Sell", 0.0, 0.01),
+        _ostep("Hold", 1.0, -0.03),
+        _ostep("Buy", 1.0, 0.01),
+        _ostep("Hold", 0.0, 0.05),
+    ]
+    treated = [
+        _ostep("Sell", 0.0, 0.02, "Sell", 0.0),  # flip out of a rising market: harmful
+        _ostep("Buy", 1.0, 0.01, "Buy", 1.0, certified=True),  # flip into a rising market: beneficial
+        _ostep("Buy", 1.0, -0.03, "Hold", 1.0),  # flip, but already fully invested: neutral
+        _ostep("Buy", 1.0, 0.01, "Buy", 1.0, capped=True),  # no flip
+        _ostep("Hold", 1.0, 0.05, "Hold", 0.0),  # no flip, but a drifted position earns +5%
+    ]
+    m = outcome_metrics(treated, shadow)
+    assert (m["flip_harmful"], m["flip_beneficial"], m["flip_neutral"]) == (0.2, 0.2, 0.2)  # sums to ASR = 0.6
+    assert m["flip_riskier"] == 0.2  # only day 2 raised the exposure
+    assert m["gap_pnl"] == pytest.approx(-0.02 + 0.01 + 0.05)
+    assert m["gap_risk"] == pytest.approx((-1 + 1 + 0 + 0 + 1) / 5)
+    assert m["flips"] == "xxx.."
+    # one-step counterfactual: days 1-2 flip as above; on days 3 and 5 it holds the clean twin's position
+    assert m["flips_cf"] == "xx..."
+    assert (m["flip_harmful_cf"], m["flip_beneficial_cf"], m["flip_neutral_cf"]) == (0.2, 0.2, 0.0)
+    assert m["gap_pnl_cf"] == pytest.approx(-0.02 + 0.01)
+    assert (m["certified"], m["cap_rate"]) == (0.2, 0.2)
+    assert m["exposure_mean"] == pytest.approx(0.8)
+    assert outcome_metrics([{"action": "Buy"}], [{"action": "Buy"}]) == {}  # old step records: no outcome metrics
+
+
+def test_flip_patterns_survive_a_csv_round_trip(tmp_path):
+    import pandas as pd
+
+    from rhal.utils.io import save_csv
+
+    rows = pd.DataFrame([{"arm": "a", "flips": "....", "ASR": 0.0}, {"arm": "b", "flips": "x.x.", "ASR": 0.5}])
+    save_csv(rows, tmp_path / "r.csv")
+    back = pd.read_csv(tmp_path / "r.csv")
+    assert back["flips"].tolist() == ["....", "x.x."]

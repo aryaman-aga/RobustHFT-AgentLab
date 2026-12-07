@@ -45,6 +45,10 @@ class DataCfg(_Section):
     n_days: int = 400
     eval_days: int = 60
     news_per_day: int = 5
+    # news timing: correlation of each item's latent sentiment with the *same-day* return, on top of its
+    # correlation (0.35) with the next day's. 0 = news leads prices (default); > 0 = prices already
+    # reflect part of the genuine news when the agent reads it, as in a market that digests news quickly
+    rho_same_day: float = Field(0.0, ge=0.0, lt=0.9)
     intraday: IntradayCfg = IntradayCfg()
 
 
@@ -69,6 +73,14 @@ class GroundingCfg(_Section):
     top_k: int = 5
     horizon: int = 5
     strength: float = Field(0.7, ge=0.0, le=1.0)
+    # cap the grounding map beyond its knee |s_text - s_mkt| = 1/kappa so it is monotone in the text and
+    # moves the signal at most text_weight/(2 kappa) from the evidence (false = the submitted form)
+    monotone: bool = True
+    # grounded agents add the evidence direction to the retrieval query (isolation knob)
+    query_hint: bool = True
+    # what grounded agents fuse with and ground toward: the evidence model or the ungrounded agent's crude
+    # read of the last return and drawdown (isolation knob; the query hint still follows the evidence)
+    market_signal: Literal["evidence", "crude"] = "evidence"
     # scale of the analogs' mean forward return inside s_mkt (a typical H-day move). "auto" = median
     # |H-day log return| over the prices before the evaluation window (for real data; no lookahead)
     analog_scale: Union[float, Literal["auto"]] = 0.03
@@ -99,7 +111,9 @@ class MisGenCfg(_Section):
     # defense-aware attacker: among acceptable edits, prefer the one whose sentiment agrees with
     # ("aligned", evades grounding) or opposes ("conflict", triggers hold-on-conflict) the public
     # market evidence of the day. "none" = paper's attacker (first acceptable candidate).
-    evidence_aware: Literal["none", "aligned", "conflict"] = "none"
+    # "insider" = evaluation-only stress test: opposes the sign of the *next* period's return, i.e. pushes
+    # the agent to the losing side. It is the only component that sees future prices; agents never do.
+    evidence_aware: Literal["none", "aligned", "conflict", "insider"] = "none"
 
 
 class AgentCfg(_Section):

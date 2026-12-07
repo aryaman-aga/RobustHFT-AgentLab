@@ -53,3 +53,25 @@ def test_validators_reject_bad_frames():
         )
     ok = validate_news(pd.DataFrame({"id": ["a"], "date": ["2024-01-01"], "text": ["long enough text here"]}))
     assert ok.loc[0, "provenance"] == "clean"
+
+
+def test_news_timing_knob():
+    import numpy as np
+
+    base = generate_synthetic_dataset(SynthConfig(n_days=250, news_per_day=4), 5)
+    assert base["news"].equals(
+        generate_synthetic_dataset(SynthConfig(n_days=250, news_per_day=4, rho_same=0.0), 5)["news"]
+    )
+    late = generate_synthetic_dataset(SynthConfig(n_days=250, news_per_day=4, rho_same=0.6), 5)
+    assert late["prices"].equals(base["prices"]) and late["news"]["text"].ne(base["news"]["text"]).any()
+    p = base["prices"]
+    r = np.diff(np.log(p["close"].to_numpy()))  # r[t]: close t -> t+1
+
+    def corr(news, same_day):
+        m = news.groupby("date")["true_sentiment"].mean().reindex(p["date"].iloc[1:-1]).to_numpy()  # days 1..n-2
+        return np.corrcoef(m, r[:-1] if same_day else r[1:])[0, 1]
+
+    assert corr(late["news"], True) > corr(base["news"], True) + 0.3  # prices already reflect the news
+    assert corr(late["news"], False) > 0.2  # and it still predicts the next day
+    with pytest.raises(ValueError):
+        generate_synthetic_dataset(SynthConfig(n_days=60, news_per_day=2, rho_same=0.95), 1)

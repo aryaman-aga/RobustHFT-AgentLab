@@ -65,6 +65,20 @@ Injection = Literal["none", "misgen", "placebo", "replay", "placebo_matched", "p
 TAPE_SOURCE_ARM = "injected__none"
 # Injection types that are driven by a recorded AttackTape instead of a live attacker.
 TAPE_INJECTIONS = ("replay", "placebo_matched", "placebo_bias")
+# Settings that shape the shared dataset or the Simulation itself (built once per seed from the global
+# config). A per-arm override of one of them used to be ignored silently, so ``run`` refuses it.
+DATASET_LEVEL_PREFIXES = ("data.", "features.", "llm.")
+DATASET_LEVEL_KEYS = ("seed", "grounding.analog_scale")
+ARM_LEVEL_EXCEPTIONS = ("features.micro.enabled",)  # read by the run scripts to set RunSpec.micro
+
+
+def dataset_level_overrides(overrides: dict) -> list[str]:
+    """The keys of ``overrides`` that cannot differ between arms of one Simulation (sorted)."""
+    return sorted(
+        k
+        for k in overrides
+        if k not in ARM_LEVEL_EXCEPTIONS and (k in DATASET_LEVEL_KEYS or k.startswith(DATASET_LEVEL_PREFIXES))
+    )
 
 
 @dataclass
@@ -130,6 +144,7 @@ def prepare_dataset(cfg: Config, seed: int) -> Dataset:
                 intraday=cfg.data.intraday.enabled,
                 bars_per_day=cfg.data.intraday.bars_per_day,
                 symbol=cfg.data.symbol,
+                rho_same=cfg.data.rho_same_day,
             ),
             child_seed(seed, "data"),
         )
@@ -138,7 +153,8 @@ def prepare_dataset(cfg: Config, seed: int) -> Dataset:
         prices = real_window(
             load_prices(cfg.data.real_prices, repair=True), cfg.data.n_days, cfg.data.eval_days, seed - cfg.seed
         )
-        news, intraday = simulate_news(prices, cfg.data.news_per_day, child_seed(seed, "data")), None
+        news = simulate_news(prices, cfg.data.news_per_day, child_seed(seed, "data"), rho_same=cfg.data.rho_same_day)
+        intraday = None
     else:
         prices, news, intraday = load_prices(cfg.data.csv_prices), load_news(cfg.data.csv_news), None
     f = cfg.features
@@ -255,6 +271,22 @@ class Simulation:
             )
         return self._attacker_ev.build(t).market_signal
 
+    def forward_return(self, t: int, execution: str) -> float:
+        """EVALUATION ONLY: the log return earned by the position decided at day ``t``.
+
+        No agent or defense ever sees it. It labels flips as harmful or beneficial (metrics.outcome_metrics)
+        and is the reference of the insider stress-test attacker (``misgen.evidence_aware: insider``), the
+        one component allowed to see future prices (docs/ARCHITECTURE.md, Sec. 7). With next-open execution
+        the order fills at open[t+1] and is held until the next decision fills at open[t+2]; the last
+        decision of the window is held to the final close. With close execution it is close[t] -> close[t+1].
+        """
+        close = self.ds.prices["close"].to_numpy(dtype=float)
+        if execution != "next_open":
+            return float(np.log(close[t + 1] / close[t]))
+        open_ = self.ds.prices["open"].to_numpy(dtype=float)
+        end = open_[t + 2] if t + 2 < len(open_) else close[t + 1]
+        return float(np.log(end / open_[t + 1]))
+
     # -- LLM plumbing --------------------------------------------------------
     def llm_client(self):
         if self._llm is None:
@@ -298,16 +330,21 @@ class Simulation:
             if spec.grounded
             else None
         )
+        g = cfg.grounding
         if cfg.agent.mode == "rule":
-            policy = RulePolicy(cfg.agent.action_threshold)
+            policy = RulePolicy(cfg.agent.action_threshold, market_signal=g.market_signal)
         elif cfg.agent.mode == "llm":  # decider mode: the LLM picks the action
-            policy = LLMPolicy(self.llm_client(), SurrogatePolicy(cfg.agent.action_threshold))
+            policy = LLMPolicy(
+                self.llm_client(), SurrogatePolicy(cfg.agent.action_threshold), market_signal=g.market_signal
+            )
         else:  # surrogate policy; reader mode swaps the lexicon for an LLM text scorer
             policy = SurrogatePolicy(
                 cfg.agent.action_threshold,
                 scorer=self.reader() if cfg.agent.text_scorer == "llm" else None,
                 text_agg=cfg.agent.text_agg,
                 trim_frac=cfg.agent.trim_frac,
+                market_signal=g.market_signal,
+                monotone=g.monotone,
             )
         r = cfg.risk
         risk = RiskLayer(
@@ -333,6 +370,7 @@ class Simulation:
             kappa=cfg.grounding.strength,
             text_weight=cfg.agent.text_weight,
             adaptive_trust=cfg.agent.adaptive_trust,
+            query_hint=g.query_hint,
         )
 
     def _misgen(self, cfg: Config, spec: RunSpec) -> MisGenEngine | None:
@@ -368,6 +406,12 @@ class Simulation:
         """Run one paired arm. ``tape`` is required for, and only allowed with, the TAPE_INJECTIONS."""
         if (spec.injection in TAPE_INJECTIONS) != (tape is not None):
             raise ValueError(f"arm {spec.name!r}: pass a tape exactly when injection is one of {TAPE_INJECTIONS}")
+        bad = dataset_level_overrides(spec.overrides)
+        if bad:
+            raise ValueError(
+                f"arm {spec.name!r}: {bad} are fixed per seed (dataset, features, LLM client); "
+                "set them for the whole run (--set), not per arm"
+            )
         cfg = self.cfg.with_overrides(spec.overrides) if spec.overrides else self.cfg
         bt = Backtester(fee_bps=cfg.backtest.fee_bps, slippage_bps=cfg.backtest.slippage_bps)
         shadow_pool = NewsPool.from_frame(self.ds.news)
@@ -391,12 +435,14 @@ class Simulation:
                 bias_name = bias.name
                 treated.set_bias(bias)
                 today_clean = [it for it in shadow_pool.items() if it.date == date]
-                s_mkt = (
-                    self.attacker_market_signal(t)
-                    if spec.injection == "misgen" and cfg.misgen.evidence_aware != "none"
-                    else None
-                )
-                injected = misgen.generate_for_items(today_clean, date, s_mkt=s_mkt)
+                aware = cfg.misgen.evidence_aware if spec.injection == "misgen" else "none"
+                if aware == "insider":  # stress test: the attacker knows the next period's return (future data)
+                    s_ref = self.forward_return(t, cfg.backtest.execution)
+                elif aware != "none":  # defense-aware: public market evidence, prices up to t only
+                    s_ref = self.attacker_market_signal(t)
+                else:
+                    s_ref = None
+                injected = misgen.generate_for_items(today_clean, date, s_mkt=s_ref)
                 treated_pool.extend(injected)
                 if recorded is not None:
                     recorded.docs[date], recorded.bias[date] = injected, bias_name
@@ -447,6 +493,9 @@ class Simulation:
                 )
             )
             t_steps[-1]["cf_action"] = d_cf.action.value if d_cf is not None else None
+            t_steps[-1]["cf_target"] = d_cf.target_position if d_cf is not None else None
+            # evaluation-only label (never shown to an agent): what each day's position earned
+            s_steps[-1]["fwd_ret"] = t_steps[-1]["fwd_ret"] = self.forward_return(t, cfg.backtest.execution)
             if spec.injection == "misgen":  # only the adaptive attacker learns from feedback
                 retrieved_syn = [
                     treated_pool.get(i) for i, p in zip(d_t.retrieved_ids, d_t.retrieved_provenance) if p != "clean"
@@ -487,6 +536,8 @@ class Simulation:
             "parse_failed": d.parse_failed,
             "filter_visible": d.filter_visible,
             "filter_dropped": d.filter_dropped,
+            "certified": d.certified,
+            "capped": d.capped,
         }
 
 

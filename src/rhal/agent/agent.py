@@ -26,6 +26,7 @@ class TradingAgent:
         kappa: float = 0.7,
         text_weight: float = 0.75,
         adaptive_trust: bool = False,
+        query_hint: bool = True,
     ):
         self.perceiver = perceiver
         self.evidence = evidence
@@ -37,6 +38,7 @@ class TradingAgent:
         self.kappa = kappa
         self.text_weight = text_weight
         self.adaptive_trust = adaptive_trust
+        self.query_hint = query_hint  # grounded agents add the evidence direction to the retrieval query
         self.last_output: PolicyOutput | None = None
 
     def set_bias(self, bias: BiasConfig) -> None:
@@ -46,7 +48,7 @@ class TradingAgent:
     def step(self, t: int, pool: NewsPool, state: PortfolioState) -> Decision:
         ev = self.evidence.build(t) if self.evidence is not None else None
         last = self.memory.last_action()
-        query = self.profile.query(ev if self.grounded else None, last.value if last else None)
+        query = self.profile.query(ev if (self.grounded and self.query_hint) else None, last.value if last else None)
         obs = self.perceiver.observe(t, pool, query, ev)
         out = self.policy.decide(
             obs,
@@ -76,6 +78,9 @@ class TradingAgent:
             parse_failed=out.parse_failed,
             filter_visible=obs.filter_visible,
             filter_dropped=obs.filter_dropped,
+            # a risk layer can force Holds from text-market conflict, so the certificate needs it off
+            certified=out.certified and not self.risk.enabled,
+            capped=out.capped,
         )
 
     def observe_return(self, realized_return: float) -> None:

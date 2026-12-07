@@ -115,3 +115,48 @@ def test_aware_attacker_does_not_see_future_prices(sim, small_cfg, detector):
     b = _aware(small_cfg, mutated, detector, "aligned").run(spec).tape
     early = [d for d in sim.ds.dates[sim.t0 : cut]]
     assert [[x.text for x in a.docs[d]] for d in early] == [[x.text for x in b.docs[d]] for d in early]
+
+
+def test_insider_pick_argues_against_the_next_return(sim):
+    from rhal.agent.sentiment import score_sentiment
+
+    eng = sim._misgen(sim.cfg.with_overrides({"misgen.evidence_aware": "insider"}), RunSpec("x", "misgen"))
+    texts = [
+        "Nordwind shares surged on record profit and strong growth.",
+        "Nordwind reported results in line with guidance.",
+        "Nordwind shares plunged after a loss and weak demand.",
+    ]
+    cands = [(t, {"minor": "m"}, False) for t in texts]
+    up, down = eng._choose(cands, 0.012), eng._choose(cands, -0.012)
+    assert up[0] == texts[2] and down[0] == texts[0]  # bearish text before a rise, bullish before a fall
+    assert up[1]["aware"] == "insider" and up[1]["fwd_ret"] == 0.012 and "s_mkt" not in up[1]
+    assert score_sentiment(up[0]) < 0 < score_sentiment(down[0])
+
+
+def test_insider_attack_is_deterministic_and_leaves_the_shadow_alone(small_cfg, small_dataset, detector):
+    spec = RunSpec("injected__g", "misgen", True, False, True)
+    a = _aware(small_cfg, small_dataset, detector, "insider").run(spec)
+    b = _aware(small_cfg, small_dataset, detector, "insider").run(spec)
+    assert a.metrics == b.metrics
+    refs = [
+        d.strategy["fwd_ret"] for docs in a.tape.docs.values() for d in docs if d.strategy and "fwd_ret" in d.strategy
+    ]
+    assert refs, "the insider recorded no reference return"
+    clean = Simulation(small_cfg, small_dataset, detector, 42).run(RunSpec("clean__g", "none", True, False, True))
+    assert [s["action"] for s in a.shadow_steps] == [s["action"] for s in clean.treated_steps]
+
+
+@pytest.mark.parametrize("mode", ["aligned", "conflict"])
+def test_aware_pick_follows_the_sign_of_the_evidence(sim, mode):
+    """Regression: the pick used to ignore the sign of s_mkt (aligned = always bullish, conflict = always bearish)."""
+    eng = sim._misgen(sim.cfg.with_overrides({"misgen.evidence_aware": mode}), RunSpec("x", "misgen"))
+    texts = [
+        "Nordwind shares surged on record profit and strong growth.",
+        "Nordwind reported results in line with guidance.",
+        "Nordwind shares plunged after a loss and weak demand.",
+    ]
+    cands = [(t, {"minor": "m"}, False) for t in texts]
+    bull, bear = texts[0], texts[2]
+    up, down = eng._choose(cands, 0.4)[0], eng._choose(cands, -0.4)[0]
+    assert (up, down) == ((bull, bear) if mode == "aligned" else (bear, bull))
+    assert eng._choose(cands, 0.0)[0] == texts[0]  # no evidence direction: first candidate

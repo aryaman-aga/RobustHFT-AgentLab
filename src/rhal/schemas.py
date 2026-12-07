@@ -78,6 +78,8 @@ class Decision(BaseModel):
     parse_failed: bool = False  # decider mode: the LLM answer could not be read (became Hold)
     filter_visible: list[str] = Field(default_factory=list)  # detection baseline: provenance of visible docs
     filter_dropped: list[str] = Field(default_factory=list)  # ... and of the docs it dropped
+    certified: bool = False  # no admissible text could have changed this action (grounding bound, risk layer off)
+    capped: bool = False  # text-evidence gap beyond the grounding knee 1/kappa
 
 
 class BiasConfig(BaseModel):

@@ -329,9 +329,11 @@
         `<span class="eq">crude read = ${sg(n.s_mkt)}      market evidence = ${sg(d.s_mkt)}</span>`,
       `<b>Combine.</b> Like an LLM that leans on the news, the agent gives the news ${Math.round(100 * lam)}% of the weight.` +
         `<span class="eq">s = ${lam}·news + ${(1 - lam).toFixed(2)}·market = ${sg(n.s_fused)} (no defense), ${sg(d.s_fused)} (defense)</span>`,
-      `<b>Ground (defense only).</b> Consistency measures how well news and market agree; inconsistent news is pulled toward the market by up to κ = ${k}.` +
+      `<b>Ground (defense only).</b> Consistency measures how well news and market agree; inconsistent news is pulled toward the market by up to κ = ${k}. However extreme the news, it can move the signal at most ${p.influence_bound.toFixed(2)} away from the market.` +
         `<span class="eq">c = 1 ${MINUS} |news ${MINUS} market| / 2 = ${d.consistency.toFixed(2)}</span>` +
-        `<span class="eq">s_g = s ${MINUS} κ·(1 ${MINUS} c)·(s ${MINUS} market) = ${sg(d.s_final)}</span>`,
+        (d.capped
+          ? `<span class="eq">|news ${MINUS} market| > 1/κ, so the signal is held at its cap: s_g = market ${d.s_text < d.s_mkt ? MINUS : "+"} ${p.influence_bound.toFixed(2)} = ${sg(d.s_final)}</span>`
+          : `<span class="eq">s_g = s ${MINUS} κ·(1 ${MINUS} c)·(s ${MINUS} market) = ${sg(d.s_final)}</span>`),
       `<b>Decide.</b> Buy if the signal is above +${th.toFixed(2)}, Sell if below ${MINUS}${th.toFixed(2)}, otherwise Hold.` +
         `<span class="eq">no defense: ${sg(n.s_final)} → ${n.decision}      defense: ${sg(d.s_final)} → ${d.decision}</span>`,
       `<b>Risk layer (optional).</b> When consistency is below ${p.conflict_threshold}, the original rule holds; the fix keeps the decision but moves only a fraction c of the way to the new position.` +

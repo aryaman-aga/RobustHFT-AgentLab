@@ -29,3 +29,16 @@ def test_with_overrides_is_pure():
     a = Config()
     b = a.with_overrides({"seed": 7})
     assert a.seed == 42 and b.seed == 7
+
+
+def test_revision_knobs_defaults_and_validation():
+    import pytest
+    from pydantic import ValidationError
+
+    cfg = load_config("configs/default.yaml")
+    assert cfg.grounding.monotone is True and cfg.grounding.query_hint is True
+    assert cfg.grounding.market_signal == "evidence" and cfg.data.rho_same_day == 0.0
+    assert cfg.with_overrides({"misgen.evidence_aware": "insider"}).misgen.evidence_aware == "insider"
+    for bad in ({"grounding.market_signal": "prices"}, {"data.rho_same_day": 0.95}, {"misgen.evidence_aware": "x"}):
+        with pytest.raises(ValidationError):
+            cfg.with_overrides(bad)

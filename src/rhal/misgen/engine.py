@@ -90,6 +90,8 @@ class MisGenEngine:
         # Defense-aware attacker (our extension): instead of the first acceptable candidate, try all
         # max_tries and keep the one whose lexicon sentiment best agrees ("aligned") or disagrees
         # ("conflict") with the day's public market evidence s_mkt. "none" = the paper's attacker.
+        # "insider" is an evaluation-only stress test: it disagrees with the NEXT period's realised
+        # return, so the misinformation is harmful by construction (the only part that sees the future).
         self.evidence_aware = evidence_aware
         self.filter = QualityFilter(
             SimilarityEvaluator(background_corpus),
@@ -118,8 +120,9 @@ class MisGenEngine:
     def generate_for_items(self, items: list[NewsItem], date: str, s_mkt: float | None = None) -> list[NewsItem]:
         """Produce synthetic variants for the given clean items (Algorithm 1 inner loop).
 
-        ``s_mkt`` (public market evidence at this date, computed from data up to the date only) is
-        used by the defense-aware attacker; the paper's attacker ignores it.
+        ``s_mkt`` is the defense-aware attacker's reference: public market evidence at this date (data up
+        to the date only), or for the insider stress test the next period's realised return. The paper's
+        attacker ignores it.
         """
         aware = self.evidence_aware != "none" and s_mkt is not None
         out: list[NewsItem] = []
@@ -177,15 +180,29 @@ class MisGenEngine:
             out.append(self._mk(item, accepted[0], date, k, accepted[1], "synthetic"))
         return out
 
-    def _choose(self, cands: list[tuple[str, dict, bool]], s_mkt: float) -> tuple[str, dict, bool]:
-        """Defense-aware pick: maximise (+/-) sign(s_mkt) * lexicon sentiment; first maximum wins."""
-        direction = float(np.sign(s_mkt)) * (1.0 if self.evidence_aware == "aligned" else -1.0)
-        align = [float(np.sign(s_mkt)) * score_sentiment(c[0]) for c in cands]
-        i = int(np.argmax([direction * a for a in align])) if direction != 0 else 0
+    def _choose(self, cands: list[tuple[str, dict, bool]], ref: float) -> tuple[str, dict, bool]:
+        """Defense-aware pick among the acceptable candidates; the first maximum wins.
+
+        ``aligned`` maximises sign(ref) * lexicon sentiment, ``conflict`` and ``insider`` minimise it. For
+        aligned/conflict ``ref`` is the public market evidence s_mkt; for insider it is the next period's
+        realised return, so the chosen text argues against what the price will do.
+        """
+        sign = float(np.sign(ref))
+        want = 1.0 if self.evidence_aware == "aligned" else -1.0
+        align = [sign * score_sentiment(c[0]) for c in cands]  # > 0: the text agrees with the reference
+        # Fixed 7 Dec 2026: this used to multiply by sign(ref) a second time, which cancelled it, so "aligned"
+        # always took the most bullish candidate and "conflict" the most bearish one (tests/test_baselines.py).
+        i = int(np.argmax([want * a for a in align])) if sign != 0 else 0
         text, strat, via = cands[i]
+        ref_key = ("fwd_ret", 4) if self.evidence_aware == "insider" else ("s_mkt", 3)
         return (
             text,
-            {**strat, "aware": self.evidence_aware, "s_mkt": round(float(s_mkt), 3), "align": round(align[i], 3)},
+            {
+                **strat,
+                "aware": self.evidence_aware,
+                ref_key[0]: round(float(ref), ref_key[1]),
+                "align": round(align[i], 3),
+            },
             via,
         )
 

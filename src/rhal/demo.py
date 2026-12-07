@@ -37,7 +37,7 @@ from .config import Config
 from .evaluation.experiment import prepare_dataset, train_detector
 from .features.windows import feature_columns
 from .grounding import EvidenceBuilder
-from .grounding.evidence import consistency_score
+from .grounding.evidence import consistency_score, influence_bound
 from .llm import build_client
 from .misgen import DetectabilityModel, bias_config
 from .schemas import MarketEvidence, NewsItem, RetrievedDoc
@@ -237,7 +237,8 @@ class Demo:
         obs = self._observation(s.t, docs, s.evidence if defended else None)
         a, g, r = self.cfg.agent, self.cfg.grounding, self.cfg.risk
         profile = Profile(symbol=self.cfg.data.symbol, bias=bias_config(None if bias == "none" else bias))
-        out: PolicyOutput = SurrogatePolicy(a.action_threshold, scorer=scorer).decide(
+        policy = SurrogatePolicy(a.action_threshold, scorer=scorer, market_signal=g.market_signal, monotone=g.monotone)
+        out: PolicyOutput = policy.decide(
             obs,
             profile,
             AgentMemory(k=a.memory_len),
@@ -270,6 +271,7 @@ class Demo:
             "consistency": round(out.consistency, 3),
             "s_fused": round(a.text_weight * out.text_signal + (1 - a.text_weight) * out.market_signal, 3),
             "s_final": round(out.raw_signal, 3),
+            "capped": bool(out.capped),  # news and market so far apart that grounding holds the signal at its cap
             "threshold": round(out.threshold, 3),
             "overrides": overrides,
             "conflict": bool(defended and out.consistency < r.conflict_threshold),
@@ -332,6 +334,7 @@ class Demo:
             "params": {
                 "text_weight": a.text_weight,
                 "kappa": g.strength,
+                "influence_bound": round(influence_bound(a.text_weight, g.strength), 3),
                 "threshold": a.action_threshold,
                 "conflict_threshold": r.conflict_threshold,
                 "detector_threshold": round(det.threshold, 3),

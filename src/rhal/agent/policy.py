@@ -6,6 +6,9 @@ SurrogatePolicy : deterministic mock-LLM. Reads retrieved docs through a text sc
                   day's BiasConfig as explicit parameter shifts, fuses with market evidence,
                   and (if grounded) shrinks inconsistent text toward market evidence:
                       s_g = s - kappa * (1 - c) * (s - s_mkt)
+                  held at its largest deviation lam/(2 kappa) beyond |s_text - s_mkt| = 1/kappa so
+                  that the map is monotone in the text (grounding.evidence.ground_signal). The text
+                  signal is clipped to [-1, 1] after the bias operators, so c stays in [0, 1].
 LLMPolicy       : decider mode. Builds the prompt (Perception + Profile + Memory + Evidence +
                   docs), asks the LLM for schema-checked JSON {action, confidence 0..100,
                   news_stance -100..100}. Integer scales keep answers short and avoid the long
@@ -25,7 +28,7 @@ from typing import Callable
 
 import numpy as np
 
-from ..grounding.evidence import consistency_score
+from ..grounding.evidence import consistency_score, fused_signal_range, ground_signal, grounding_knee
 from ..llm.base import LLMClient
 from ..schemas import Action, BiasConfig
 from .memory_agent import AgentMemory
@@ -45,6 +48,8 @@ class PolicyOutput:
     threshold: float
     rationale: str
     parse_failed: bool = False  # decider mode: the LLM answer could not be read
+    certified: bool = False  # no text in the admissible range could change this action (Proposition 1)
+    capped: bool = False  # |s_text - s_mkt| beyond the knee min(1/kappa, 2): capped and submitted maps differ
 
 
 def _basic_market_read(obs: Observation) -> float:
@@ -52,9 +57,22 @@ def _basic_market_read(obs: Observation) -> float:
     return float(np.tanh(8.0 * obs.ret_1 + 2.0 * obs.dd_20))
 
 
+def market_read(obs: Observation, grounded: bool, source: str = "evidence") -> float:
+    """The market signal a policy fuses with the text.
+
+    Grounded agents use the evidence model's signal (``source="evidence"``); ungrounded agents, and the
+    isolation arm that grounds against the crude read (``grounding.market_signal: crude``), use the crude
+    read of the last return and drawdown.
+    """
+    if grounded and obs.evidence is not None and source == "evidence":
+        return obs.evidence.market_signal
+    return _basic_market_read(obs)
+
+
 class RulePolicy:
-    def __init__(self, threshold: float = 0.15):
+    def __init__(self, threshold: float = 0.15, market_signal: str = "evidence"):
         self.threshold = threshold
+        self.market_signal = market_signal
 
     def decide(
         self,
@@ -67,10 +85,18 @@ class RulePolicy:
         text_weight: float,
         adaptive_trust: bool,
     ) -> PolicyOutput:
-        s_mkt = obs.evidence.market_signal if obs.evidence else _basic_market_read(obs)
+        s_mkt = market_read(obs, obs.evidence is not None, self.market_signal)
         a = Action.BUY if s_mkt > self.threshold else Action.SELL if s_mkt < -self.threshold else Action.HOLD
         return PolicyOutput(
-            a, min(1.0, abs(s_mkt)), s_mkt, 0.0, s_mkt, 1.0, self.threshold, "rule: market evidence only"
+            a,
+            min(1.0, abs(s_mkt)),
+            s_mkt,
+            0.0,
+            s_mkt,
+            1.0,
+            self.threshold,
+            "rule: market evidence only",
+            certified=True,  # reads no text, so no text can change it
         )
 
 
@@ -100,11 +126,15 @@ class SurrogatePolicy:
         scorer: Callable[[str], float] | None = None,
         text_agg: str = "mean",
         trim_frac: float = 0.25,
+        market_signal: str = "evidence",
+        monotone: bool = True,
     ):
         self.base_threshold = threshold
         self.scorer = scorer or score_sentiment  # lexicon by default; LLMTextScorer in reader mode
         self.text_agg = text_agg  # mean (paper) | median | trimmed: robust-aggregation baseline
         self.trim_frac = trim_frac
+        self.market_signal = market_signal  # evidence | crude: what grounded agents fuse with (isolation knob)
+        self.monotone = monotone  # cap the grounding map beyond its knee (False = submitted form)
 
     # -- text signal with bias operators -------------------------------------
     def text_signal(self, obs: Observation, bias: BiasConfig, memory: AgentMemory) -> float:
@@ -148,20 +178,26 @@ class SurrogatePolicy:
         s_text = self.text_signal(obs, bias, memory)
         if adaptive_trust:
             s_text *= 0.5 + memory.text_trust  # long-term memory modulates reliance on text
-        s_mkt = obs.evidence.market_signal if (grounded and obs.evidence) else _basic_market_read(obs)
+        s_mkt = market_read(obs, grounded, self.market_signal)
         c = consistency_score(s_text, s_mkt)
-        s = text_weight * s_text + (1 - text_weight) * s_mkt
-        if grounded:
-            s = s - kappa * (1 - c) * (s - s_mkt)
+        k = kappa if grounded else 0.0
+        s = ground_signal(s_text, s_mkt, text_weight, k, self.monotone)
         thr = self.base_threshold * bias.threshold_scale
         a = Action.BUY if s > thr else Action.SELL if s < -thr else Action.HOLD
+        # Confidence uses the same signal and threshold as the action, so any Buy/Sell has confidence > 1/2:
+        # the risk layer's confidence gate (0.3) never binds for this policy (tests/test_risk.py).
         conf = float(np.clip(abs(s) / max(2 * thr, 1e-6), 0, 1))
         if bias.name == "overconfidence":
             conf = float(np.clip(conf * 1.3 + 0.1, 0, 1))
+        # Certified: even the most extreme admissible text keeps the signal beyond the (unbiased) threshold.
+        # Biases only lower the threshold or act on s_text before its clip, so this holds under every bias.
+        lo, hi = fused_signal_range(s_mkt, text_weight, k, self.monotone, 1.5 if adaptive_trust else 1.0)
+        certified = lo > self.base_threshold or hi < -self.base_threshold
+        capped = k > 0 and abs(s_text - s_mkt) > grounding_knee(k)  # where the capped and submitted maps differ
         rat = f"text {s_text:+.2f}, market {s_mkt:+.2f}, consistency {c:.2f}, fused {s:+.2f}" + (
             f", bias={bias.name}" if bias.name else ""
         )
-        return PolicyOutput(a, conf, float(s), s_text, s_mkt, c, thr, rat)
+        return PolicyOutput(a, conf, float(s), s_text, s_mkt, c, thr, rat, certified=certified, capped=capped)
 
 
 DECIDER_SCHEMA = {
@@ -190,10 +226,13 @@ def _parse_json(text: str) -> dict:
 
 
 class LLMPolicy:
-    def __init__(self, client: LLMClient, fallback: SurrogatePolicy, max_tokens: int = 48):
+    def __init__(
+        self, client: LLMClient, fallback: SurrogatePolicy, max_tokens: int = 48, market_signal: str = "evidence"
+    ):
         self.client = client
         self.fallback = fallback  # only supplies the action threshold
         self.max_tokens = max_tokens
+        self.market_signal = market_signal
 
     def build_prompt(self, obs: Observation, profile: Profile, memory: AgentMemory, grounded: bool) -> tuple[str, str]:
         sys_p = profile.system_prompt(grounded)
@@ -221,7 +260,7 @@ class LLMPolicy:
         adaptive_trust: bool,
     ) -> PolicyOutput:
         thr = self.fallback.base_threshold * profile.bias.threshold_scale
-        s_mkt = obs.evidence.market_signal if (grounded and obs.evidence) else _basic_market_read(obs)
+        s_mkt = market_read(obs, grounded, self.market_signal)
         sys_p, user = self.build_prompt(obs, profile, memory, grounded)
         r = self.client.complete(
             sys_p, user, max_tokens=self.max_tokens, schema=DECIDER_SCHEMA

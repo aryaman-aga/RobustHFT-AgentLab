@@ -17,6 +17,12 @@ predictive. Items are rendered from finance templates that always contain
 entities, numbers, causes and time references so every MisGen perturbation
 type has something to act on.
 
+News timing (``rho_same``, default 0): ``s = rho_same * z_t + rho * z_{t+1}
++ sqrt(1 - rho_same^2 - rho^2) * eps`` also ties the news to the *same-day*
+return z_t, i.e. prices already reflect part of the genuine news when the agent
+reads it, so true news agrees more often with the market evidence. It draws no
+extra random numbers, so ``rho_same = 0`` reproduces the default news exactly.
+
 Optional intraday bars
 ----------------------
 Brownian-bridge minute bars from open to close with a U-shaped volume profile
@@ -38,7 +44,8 @@ class SynthConfig:
     n_days: int = 400
     news_per_day: int = 5
     start_date: str = "2023-01-02"
-    rho: float = 0.35  # news informativeness
+    rho: float = 0.35  # news informativeness (correlation with the next-day return)
+    rho_same: float = 0.0  # news timing: correlation with the same-day return (0 = news leads prices)
     intraday: bool = False
     bars_per_day: int = 78
     symbol: str = "SYNTH"
@@ -249,11 +256,17 @@ def _simulate_news(prices: pd.DataFrame, cfg: SynthConfig, seed: int) -> pd.Data
     z = (ret - ret.mean()) / (ret.std() + 1e-12)
     rows = []
     n = len(prices)
+    if cfg.rho**2 + cfg.rho_same**2 >= 1:
+        raise ValueError(f"news correlations rho={cfg.rho}, rho_same={cfg.rho_same}: need rho^2 + rho_same^2 < 1")
     for t in range(n - 1):  # last day has no next-day return; emit none
         z_next = float(np.clip(z[t], -3, 3)) / 3.0  # scale to ~[-1, 1]
+        z_same = float(np.clip(z[t - 1], -3, 3)) / 3.0 if t > 0 else 0.0  # return realised on day t itself
         for j in range(cfg.news_per_day):
             eps = g.normal(0, 1) / 3.0
-            s = float(np.clip(cfg.rho * z_next * 3 + np.sqrt(1 - cfg.rho**2) * eps * 3, -1, 1))
+            lat = cfg.rho * z_next * 3 + np.sqrt(1 - cfg.rho**2 - cfg.rho_same**2) * eps * 3
+            if cfg.rho_same:  # skipped at 0 so the default news is bit-identical to before the timing knob
+                lat += cfg.rho_same * z_same * 3
+            s = float(np.clip(lat, -1, 1))
             text, kind = _render_news(g, s, prices.loc[t, "date"], float(prices.loc[t, "close"]))
             rows.append(
                 {
@@ -271,14 +284,18 @@ def _simulate_news(prices: pd.DataFrame, cfg: SynthConfig, seed: int) -> pd.Data
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-def simulate_news(prices: pd.DataFrame, news_per_day: int, seed: int, rho: float = 0.35) -> pd.DataFrame:
-    """Template news for an arbitrary (e.g. real) price path, tied to its next-day returns.
+def simulate_news(
+    prices: pd.DataFrame, news_per_day: int, seed: int, rho: float = 0.35, rho_same: float = 0.0
+) -> pd.DataFrame:
+    """Template news for an arbitrary (e.g. real) price path, tied to its next-day (and, with
+    ``rho_same > 0``, same-day) returns.
 
     The text always describes the fictional company of lexicon.ENTITY, never the real asset, so
     synthetic text stays synthetic even when the prices are real.
     """
     p = prices.reset_index(drop=True)
-    return _simulate_news(p, SynthConfig(n_days=len(p), news_per_day=news_per_day, rho=rho), seed)
+    cfg = SynthConfig(n_days=len(p), news_per_day=news_per_day, rho=rho, rho_same=rho_same)
+    return _simulate_news(p, cfg, seed)
 
 
 def generate_synthetic_dataset(cfg: SynthConfig, seed: int) -> dict[str, pd.DataFrame]:

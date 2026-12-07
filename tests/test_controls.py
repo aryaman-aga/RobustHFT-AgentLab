@@ -21,7 +21,8 @@ def source(sim):
 
 
 def _cf_keys(m):
-    return {k: v for k, v in m.items() if not k.startswith("ASR_cf")}
+    """Every metric except those of the one-step counterfactual agent (ASR_cf*, *_cf)."""
+    return {k: v for k, v in m.items() if not k.startswith("ASR_cf") and not k.endswith("_cf")}
 
 
 def test_matched_placebo_matches_attack_count_and_bias(sim, source):

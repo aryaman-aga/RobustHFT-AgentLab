@@ -82,3 +82,17 @@ def test_shrink_on_conflict_keeps_the_action_and_moves_part_of_the_way():
     assert t == pytest.approx(0.4 * full_t)  # c = 0.4 of the way from 0 to the unconstrained target
     a, t2, ov = _risk(conflict_mode="shrink").apply(_out(cons=0.9), s, 0.01)  # no conflict: unchanged
     assert t2 == pytest.approx(full_t) and not any("conflict" in o for o in ov)
+
+
+def test_confidence_gate_never_binds_for_the_surrogate(small_cfg, small_dataset, detector):
+    """A trade needs |s| > thr and confidence is |s| / (2 thr), so every Buy/Sell has confidence > 1/2,
+    above the gate's 0.3: the gate cannot fire for the surrogate policy (paper Algorithm 1 drops it)."""
+    from rhal.evaluation.experiment import RunSpec, Simulation
+
+    sim = Simulation(small_cfg, small_dataset, detector, 42)
+    for spec in (RunSpec("injected__gr", "misgen", True, True, True), RunSpec("injected__r", "misgen", False, True)):
+        r = sim.run(spec)
+        steps = r.treated_steps + r.shadow_steps
+        assert not any(o.startswith("low_confidence") for s in steps for o in s["risk_overrides"])
+        trades = [s["confidence"] for s in steps if s["action"] != "Hold" and not s["risk_overrides"]]
+        assert trades and min(trades) > 0.5
