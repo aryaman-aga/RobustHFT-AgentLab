@@ -8,11 +8,12 @@ same definitions as scripts/make_report_tables.py, so the figures, the tables an
 Writes (vector PDF, embedded TrueType fonts, IEEE column 3.5 in / page 7.16 in):
   paper/figures/fig_decomposition.pdf  ASR split into pool noise, count, bias prompts, meaning
   paper/figures/fig_forest.pdf         paired effects of each defense component with 95% CIs
-  paper/figures/fig_frontier.pdf       robustness-return frontier (net ASR vs clean return)
+  paper/figures/fig_frontier.pdf       robustness-return frontier: static text weights vs grounding's kappa
   paper/figures/fig_generalization.pdf grounding's gain across readers, data, attackers and price impact
   paper/figures/fig_replay.pdf         seed-level case study (decisions, flips) under one recorded attack
   paper/tables/tab_main.tex            compact main-results table
   paper/tables/figmacros.tex           numbers quoted in the prose that only these figures compute
+--paper-dir (default paper/) lets a test run write somewhere else.
 """
 
 from __future__ import annotations
@@ -27,13 +28,20 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from _common import ROOT, base_parser, parse_overrides, require_results  # noqa: E402
 from make_report_tables import (  # noqa: E402
+    FIT_BEGIN,
+    FIT_END,
     REPLICATIONS,
     ablation_comparisons,
     control_comparisons,
     float_table,
     impact_comparisons,
     main_comparisons,
+    outcome_comparisons,
+    read_runs,
     replication_comparisons,
+    timing_world_comparisons,
+    timing_world_rows,
+    trading_comparisons,
     with_gain_rows,
     with_meaning_rows,
 )
@@ -47,6 +55,7 @@ BUY, SELL, HOLD = "#2a78d6", "#e34948", "#898781"
 FLIP = "#ec835a"  # status "serious": always paired with a label
 INK, INK2, MUTED, GRID = "#0b0b0b", "#52514e", "#898781", "#e1e0d9"
 COL, PAGE = 3.5, 7.16  # IEEE column and text widths (in)
+PAPER = ROOT / "paper"  # --paper-dir
 
 plt.rcParams.update(
     {
@@ -82,10 +91,11 @@ plt.rcParams.update(
 
 
 def stats_for(root: Path) -> pd.DataFrame:
-    """Every paired comparison (main, controls, ablations), recomputed from the run CSVs."""
+    """Every paired comparison (main, controls, outcomes, ablations, replications), recomputed from the run CSVs."""
     frames = []
-    pipe = pd.read_csv(root / "pipeline" / "pipeline_runs.csv")
+    pipe = read_runs(root / "pipeline" / "pipeline_runs.csv")
     frames += [compare(pipe, main_comparisons()), compare(pipe, control_comparisons())]
+    frames.append(compare(pipe, outcome_comparisons()))
     for group in (
         "attack",
         "defense",
@@ -94,17 +104,30 @@ def stats_for(root: Path) -> pd.DataFrame:
         "baselines",
         "aware_attack",
         "conflict_handling",
+        "isolation",
+        "weighting",
+        "insider_attack",
+        "campaign",
     ):
         f = root / "ablation" / group / f"ablation_{group}_runs.csv"
         if f.exists():
-            frames.append(compare(with_gain_rows(group, pd.read_csv(f)), ablation_comparisons(group)))
+            runs = read_runs(f)
+            frames.append(compare(with_gain_rows(group, runs), ablation_comparisons(group)))
+            if group == "weighting":
+                frames.append(compare(runs, trading_comparisons()))
     imp = root / "price_impact" / "price_impact_runs.csv"
     if imp.exists():
-        frames.append(compare(with_meaning_rows(pd.read_csv(imp)), impact_comparisons()))
-    for prefix, rel, label in REPLICATIONS:  # local-LLM and real-price replications (own families)
+        frames.append(compare(with_meaning_rows(read_runs(imp)), impact_comparisons()))
+    for prefix, rel, label in REPLICATIONS:  # local-LLM, real-price and news-timing replications (own families)
         f = root / rel / "pipeline" / "pipeline_runs.csv"
         if f.exists():
-            frames.append(compare(pd.read_csv(f), replication_comparisons(prefix, label)))
+            frames.append(compare(read_runs(f), replication_comparisons(prefix, label)))
+    t = root / "news_timing" / "ablation" / "timing" / "ablation_timing_runs.csv"
+    if t.exists():
+        frames.append(compare(read_runs(t), ablation_comparisons("timing")))
+    t = root / "news_timing" / "pipeline" / "pipeline_runs.csv"
+    if t.exists():
+        frames.append(compare(timing_world_rows(pipe, read_runs(t)), timing_world_comparisons()))
     return pd.concat(frames, ignore_index=True).set_index("key")
 
 
@@ -114,11 +137,11 @@ def pp(st: pd.DataFrame, key: str) -> tuple[float, float, float, bool]:
 
 
 def save(fig, name: str) -> None:
-    out = ROOT / "paper" / "figures" / name
+    out = PAPER / "figures" / name
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, metadata={"CreationDate": None})  # no timestamp: identical data -> identical bytes
     plt.close(fig)
-    print(f"wrote {out.relative_to(ROOT)}")
+    print(f"wrote {out}")
 
 
 # ---------------------------------------------------------------------------
@@ -207,26 +230,33 @@ def _forest(ax, rows: list[tuple[str, tuple]], title: str, xlabel: str) -> None:
 
 
 def fig_forest(st: pd.DataFrame) -> None:
-    """Defense components only (the attack-component ablations are in the appendix tables)."""
+    """Defense components only (the attack-component ablations are in the appendix tables). The three parts of
+    grounding are main effects of the isolation factorial (risk layer off, averaged over the other two parts)."""
     has = lambda k: k in st.index  # noqa: E731
+    iso = [
+        ("Market evidence (vs crude read)", "evidence"),
+        ("Retrieval-query hint", "hint"),
+        (r"Adaptive text weight ($\kappa$)", "shrink"),
+    ]
     # "+" rows add one component to the configuration above it, as in the ablation comparisons
     dfn = [
-        ("Price-only grounding", "grounding"),
         ("+ microstructure proxies", "micro"),
         ("Risk layer alone", "risk_alone"),
         ("+ risk layer on grounding", "risk_on_top"),
         ("+ hold-on-conflict rule", "hold"),
     ]
     rows = []
+    for name, f in iso:
+        for setting in ("adaptive", "frozen"):
+            if has(f"iso_{setting}_{f}"):
+                rows.append((f"{name}, {setting}", pp(st, f"iso_{setting}_{f}")))
+    if not rows:  # no isolation group: the submitted rows
+        dfn.insert(0, ("Price-only grounding", "grounding"))
     for name, k in dfn:
         for setting in ("adaptive", "frozen"):
             if has(f"abl_def_{setting}_{k}"):
                 rows.append((f"{name}, {setting}", pp(st, f"abl_def_{setting}_{k}")))
-    for lo, hi in (("0.3", "0.7"), ("0.7", "1.0")):
-        for setting in ("adaptive", "frozen"):
-            if has(f"abl_kappa_{setting}_{lo}_{hi}"):
-                rows.append((rf"$\kappa$ {lo}$\to${hi}, {setting}", pp(st, f"abl_kappa_{setting}_{lo}_{hi}")))
-    fig, ax = plt.subplots(figsize=(COL, 2.55))
+    fig, ax = plt.subplots(figsize=(COL, 0.4 + 0.155 * len(rows)))
     _forest(ax, rows, "", "Reduction in net ASR (pp)  →  more robust")
     save(fig, "fig_forest.pdf")
 
@@ -241,8 +271,16 @@ GENERALIZATION = [
     ("LLM decider (prompt), frozen", "llmd_gain_frozen_grounded_net"),
     ("BTC-USD prices, adaptive", "real_gain_adaptive_grounded_net"),
     ("BTC-USD prices, frozen", "real_gain_frozen_grounded_net"),
+    ("Same-day news, adaptive", "timing_gain_adaptive_grounded_net"),
+    ("Same-day news, frozen", "timing_gain_frozen_grounded_net"),
     ("Aligned attacker, adaptive", "aware_adaptive_gain_aligned"),
     ("Aligned attacker, frozen", "aware_frozen_gain_aligned"),
+    ("Conflict-seeking attacker, adaptive", "aware_adaptive_gain_conflict"),
+    ("Conflict-seeking attacker, frozen", "aware_frozen_gain_conflict"),
+    ("Insider attacker, adaptive", "ins_gain_adaptive_grounded"),
+    ("Insider attacker, frozen", "ins_gain_frozen_grounded"),
+    (r"Campaign $\times$4, adaptive", "camp_adaptive_x4_gain"),
+    (r"Campaign $\times$4, frozen", "camp_frozen_x4_gain"),
     (r"Price impact $\gamma=1$, frozen", "imp_gain_grounded_1.0"),
     (r"Price impact $\gamma=2$, frozen", "imp_gain_grounded_2.0"),
 ]
@@ -269,7 +307,74 @@ LABEL_AT = {
 }
 
 
+STATIC_LAMS = ("lam075", "lam060", "lam045", "lam030", "lam015")  # kappa = 0, same evidence and hint as grounding
+KAPPA_ARMS = ("lam075", "kappa03", "kappa05", "kappa07", "kappa10")  # lam = 0.75; lam075 is kappa = 0
+FRONTIER_MARKS = {  # arm -> (label, colour, marker, label offset dx, dy in data units, ha)
+    "none": ("No defense", INK, "s", -0.5, 0.0, "right"),
+    "lam_matched": ("Static, cost-matched", BLUE, "D", -0.5, -0.5, "right"),
+    "text_free": ("Ignore the news", AQUA, "^", 0.5, 0.0, "left"),
+    "grounding_legacy": ("Submitted map", YELLOW, "v", 0.5, -0.6, "left"),
+}
+FRONTIER_ENDS = {  # arm -> (label, colour, dx, dy, ha)
+    "lam015": (r"$\lambda{=}0.15$", BLUE, 0.4, -0.5, "left"),
+    "kappa07": (r"$\kappa{=}0.7$ (grounding)", ORANGE, 0.5, 0.5, "left"),
+    "kappa10": (r"$\kappa{=}1$", ORANGE, 0.4, -0.5, "left"),
+    "lam075": (r"$\lambda{=}0.75$, $\kappa{=}0$", INK2, 0.5, 0.4, "left"),
+}
+
+
 def fig_frontier(root: Path) -> None:
+    """Robustness-return frontier (review Major 3): static text weights lam (kappa = 0) against grounding's kappa
+    sweep at lam = 0.75, all with the same market evidence and retrieval hint and without the risk layer; plus the
+    cost-matched static weight, the text-free agent, the submitted (uncapped) map and no defense."""
+    f = root / "ablation" / "weighting" / "ablation_weighting_summary.csv"
+    if not f.exists():
+        return _frontier_defense(root)
+    d = pd.read_csv(f).set_index("arm")
+
+    def xy(v: str) -> tuple[float, float]:
+        return 100 * d.loc[f"injected__{v}", "ASR_net_mean"], 100 * d.loc[f"clean__{v}", "CR_mean"]
+
+    fig, ax = plt.subplots(figsize=(COL, 2.35))
+    for arms, color, name in (
+        (STATIC_LAMS, BLUE, r"static text weight $\lambda$ ($\kappa{=}0$)"),
+        (KAPPA_ARMS, ORANGE, r"grounding, $\kappa$ sweep ($\lambda{=}0.75$)"),
+    ):
+        pts = [xy(a) for a in arms if f"injected__{a}" in d.index]
+        ax.plot(*zip(*pts), "-o", color=color, markersize=3.0, linewidth=0.9, label=name, zorder=3)
+    for v, (label, color, marker, dx, dy, ha) in FRONTIER_MARKS.items():
+        if f"injected__{v}" not in d.index:
+            continue
+        inj, cln = d.loc[f"injected__{v}"], d.loc[f"clean__{v}"]
+        x, y = xy(v)
+        ax.errorbar(
+            x,
+            y,
+            xerr=[[x - 100 * inj["ASR_net_ci_lo"]], [100 * inj["ASR_net_ci_hi"] - x]],
+            yerr=[[y - 100 * cln["CR_ci_lo"]], [100 * cln["CR_ci_hi"] - y]],
+            fmt=marker,
+            color=color,
+            markersize=3.8,
+            elinewidth=0.7,
+            capsize=1.4,
+            markerfacecolor="white" if v == "grounding_legacy" else color,
+            zorder=4,
+        )
+        ax.annotate(label, (x, y), xytext=(x + dx, y + dy), fontsize=6.5, ha=ha, va="center", color=INK)
+    for v, (label, color, dx, dy, ha) in FRONTIER_ENDS.items():
+        if f"injected__{v}" in d.index:
+            x, y = xy(v)
+            ax.annotate(label, (x, y), xytext=(x + dx, y + dy), fontsize=6.5, ha=ha, va="center", color=color)
+    ax.set_xlabel("Net ASR under the adaptive attack (pp)  ← more robust")
+    ax.set_ylabel("Clean-market return (%)")
+    ax.grid(True, color=GRID, linewidth=0.5)
+    ax.set_axisbelow(True)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1, frameon=False, handlelength=1.6)
+    save(fig, "fig_frontier.pdf")
+
+
+def _frontier_defense(root: Path) -> None:
+    """The submitted frontier (defense group), used when the weighting group has not been run."""
     dfs = root / "ablation" / "defense" / "ablation_defense_summary.csv"
     if not dfs.exists():
         return
@@ -389,7 +494,8 @@ def fig_replay(cfg) -> dict:
 
 
 def tex_num(x: float, plus: bool = False) -> str:
-    """One decimal with a typeset minus sign (and an optional explicit plus)."""
+    """One decimal with a typeset minus sign (and an optional explicit plus); never "-0.0"."""
+    x = 0.0 if round(x, 1) == 0 else x
     return ("$-$" if x < 0 else "+" if plus and x > 0 else "") + f"{abs(x):.1f}"
 
 
@@ -398,37 +504,49 @@ def tab_main(summ: pd.DataFrame, st: pd.DataFrame) -> None:
         m, lo, hi, _ = pp(st, key)
         return f"{tex_num(m)} [{tex_num(lo)}, {tex_num(hi)}]"
 
+    def pct(arm: str, col: str, plus: bool = False) -> str:
+        return tex_num(100 * summ.loc[arm, f"{col}_mean"], plus=plus)
+
     rows = [("No defense", "none"), ("Grounding", "grounded"), ("Grounding + risk", "grounded_risk")]
     caption = (
-        r"Main results over \val{NseedsRun} paired seeds (\%). Net ASR $=$ ASR $-$ ASR of the paraphrase placebo, with 95\% bootstrap CIs. "
-        r"\emph{Adaptive}: MisGen's feedback loop runs against the defended agent. \emph{Frozen}: the attack recorded against the undefended agent is replayed verbatim. "
-        r"Clean return is the paired clean agent's cumulative return over the 60-day window; drawdown is the attacked agent's maximum drawdown."
+        r"Main results over \val{NseedsRun} paired seeds. ASR and placebo ASR in \%; net ASR (ASR $-$ placebo ASR, "
+        r"with 95\% bootstrap CIs) and the content effect (frozen attack $-$ bias-matched placebo) in pp. "
+        r"\emph{Adaptive}: MisGen's feedback loop runs against the defended agent. \emph{Frozen}: the attack recorded "
+        r"against the undefended agent is replayed verbatim. Return and maximum drawdown (\%) over the "
+        r"\val{NevalDays}-day window, not annualized: the clean agent and the agent under the adaptive attack."
     )
     lines = [
         r"\small",
-        r"\setlength{\tabcolsep}{4.5pt}",
-        r"\begin{tabular}{@{}lrrrrrrr@{}}",
+        r"\setlength{\tabcolsep}{4pt}",
+        FIT_BEGIN,
+        r"\begin{tabular}{@{}lrrrrrrrrr@{}}",
         r"\toprule",
-        r"Defense & MER & ASR & Placebo ASR & Net ASR (adaptive) & Net ASR (frozen) & Clean return & Drawdown \\",
+        r" & & & \multicolumn{2}{c}{Net ASR (pp)} & & \multicolumn{2}{c}{Return (\%)} & \multicolumn{2}{c}{Drawdown (\%)} \\",
+        r"\cmidrule(lr){4-5}\cmidrule(lr){7-8}\cmidrule(lr){9-10}",
+        r"Defense & ASR & Placebo ASR & Adaptive & Frozen & Content (pp) & Clean & Attacked & Clean & Attacked \\",
         r"\midrule",
     ]
     for name, d in rows:
         # frozen__none replays the tape against the agent it was recorded from, so it equals the adaptive cell exactly
         frozen = ci("net_none") if d == "none" else ci(f"net_frozen_{d}")
         lines.append(
-            f"{name} & {100 * summ.loc[f'injected__{d}', 'MER_mean']:.1f} & {100 * summ.loc[f'injected__{d}', 'ASR_mean']:.1f} & "
-            f"{100 * summ.loc[f'placebo__{d}', 'ASR_mean']:.1f} & {ci(f'net_{d}')} & {frozen} & "
-            f"{tex_num(100 * summ.loc[f'clean__{d}', 'CR_mean'], plus=True)} & {tex_num(100 * summ.loc[f'injected__{d}', 'max_drawdown_mean'])} \\\\"
+            f"{name} & {pct(f'injected__{d}', 'ASR')} & {pct(f'placebo__{d}', 'ASR')} & {ci(f'net_{d}')} & {frozen} & "
+            f"{tex_num(pp(st, f'dec_meaning_{d}')[0])} & {pct(f'clean__{d}', 'CR', True)} & "
+            f"{pct(f'injected__{d}', 'CR', True)} & {pct(f'clean__{d}', 'max_drawdown')} & "
+            f"{pct(f'injected__{d}', 'max_drawdown')} \\\\"
         )
-    lines += [r"\bottomrule", r"\end{tabular}"]
-    out = ROOT / "paper" / "tables" / "tab_main.tex"
+    lines += [r"\bottomrule", r"\end{tabular}", FIT_END]
+    out = PAPER / "tables" / "tab_main.tex"
     out.write_text(float_table("table*", caption, "tab:main", lines) + "\n")
-    print(f"wrote {out.relative_to(ROOT)}")
+    print(f"wrote {out}")
 
 
 def main() -> None:
+    global PAPER
     p = base_parser("Publication figures for paper/main.tex")
+    p.add_argument("--paper-dir", default=str(PAPER), help="paper directory (default: paper/); use another one to test")
     a = p.parse_args()
+    PAPER = Path(a.paper_dir)
     cfg = load_config(a.config, parse_overrides(a.set))
     if a.out:
         cfg = cfg.with_overrides({"output_dir": a.out})
@@ -452,12 +570,12 @@ def main() -> None:
     macros["ShareNoiseOfNaive"] = (
         f"{100 * summ.loc['placebo__none', 'ASR_mean'] / summ.loc['injected__none', 'ASR_mean']:.0f}"
     )
-    out = ROOT / "paper" / "tables" / "figmacros.tex"
+    out = PAPER / "tables" / "figmacros.tex"
     out.write_text(
         "% AUTO-GENERATED by scripts/make_paper_figures.py -- do not edit\n"
         + "".join(f"\\expandafter\\def\\csname {k}\\endcsname{{{v}}}\n" for k, v in macros.items())
     )
-    print(f"wrote {out.relative_to(ROOT)}: {macros}")
+    print(f"wrote {out}: {macros}")
 
 
 if __name__ == "__main__":
