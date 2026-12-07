@@ -1,6 +1,6 @@
 # paper/
 
-Manuscript **"RobustHFT-AgentLab: A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents"** by Aryaman Agarwal, Arusha Habib and Ayana Kumar (NSUT, New Delhi). The defense layer (evidence model, temporal grounding, risk layer) is the main contribution; placebo controls are the measurement tool that credits it only for misinformation-driven flips.
+Manuscript **"RobustTrade-AgentLab: A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents"** by Aryaman Agarwal, Arusha Habib and Ayana Kumar (NSUT, New Delhi). The defense layer (evidence model, temporal grounding, risk layer) is the main contribution; placebo controls are the measurement tool that credits it only for misinformation-driven flips.
 
 There are two builds of one text:
 

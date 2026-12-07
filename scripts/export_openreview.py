@@ -13,7 +13,7 @@ import re
 from _common import ROOT
 
 PAPER = ROOT / "paper"
-TITLE = "RobustHFT-AgentLab: A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents"
+TITLE = "RobustTrade-AgentLab: A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents"
 KEYWORDS = [
     "LLM-based trading agents",
     "financial misinformation",
@@ -49,7 +49,7 @@ def to_plain(tex: str, m: dict[str, str]) -> str:
 
     tex = re.sub(r"\\cmp\{(\w+)\}", lambda g: f"{val(g[1])} pp [{val(g[1] + 'Lo')}, {val(g[1] + 'Hi')}]", tex)
     tex = re.sub(r"\\val\{(\w+)\}", lambda g: val(g[1]), tex)
-    tex = tex.replace("\\rhal{}", "RobustHFT-AgentLab").replace("\\pp{}", " pp").replace("\\%", "%")
+    tex = tex.replace("\\rhal{}", "RobustTrade-AgentLab").replace("\\pp{}", " pp").replace("\\%", "%")
     tex = re.sub(r"\\emph\{([^}]*)\}", r"\1", tex)
     tex = tex.replace("---", "\u2014").replace("--", "\u2013").replace("~", " ")
     if "\\" in tex:

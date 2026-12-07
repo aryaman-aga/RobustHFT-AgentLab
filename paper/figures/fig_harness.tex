@@ -18,7 +18,7 @@
 \node[box=19.5mm] (retrA) at (58mm,\yA) {Retrieval\\[-1.5pt]{\scriptsize top-$k$, clean $\cup$ synthetic}};
 \node[box=19.5mm] (agentA) at (81.5mm,\yA) {Agent\\[-1.5pt]{\scriptsize perception, profile, memory}};
 \node[dfn=19.5mm] (gA) at (105mm,\yA) {Grounding\\[-1.5pt]{\scriptsize shrink text toward $s_{\mathrm{mkt}}$}};
-\node[dfn=16.5mm] (rA) at (127mm,\yA) {Risk layer\\[-1.5pt]{\scriptsize gates, sizing, stops}};
+\node[dfn=16.5mm] (rA) at (127mm,\yA) {Risk layer\\[-1.5pt]{\scriptsize hold, sizing, stops}};
 \node[box=9mm] (dA) at (144mm,\yA) {$a_t$};
 % ---- shared market evidence (middle) ------------------------------------------------
 \node[box=19.5mm] (mkt) at (81.5mm,\yM) {Market data\\[-1.5pt]{\scriptsize OHLCV up to day $t$}};
@@ -53,5 +53,5 @@
 \begin{scope}[on background layer]
   \node[draw=defense!55, dashed, rounded corners=4pt, fill=defense!3, inner sep=2mm, fit=(gA) (rA) (ev) (gB) (rB)] (band) {};
 \end{scope}
-\node[sub, text=defense, anchor=north, inner sep=1.5pt] at (band.south) {\textbf{RobustHFT defense layer} (each component ablated)};
+\node[sub, text=defense, anchor=north, inner sep=1.5pt] at (band.south) {\textbf{Defense layer} (each component ablated)};
 \end{tikzpicture}
