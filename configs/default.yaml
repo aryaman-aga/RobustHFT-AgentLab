@@ -60,7 +60,7 @@ misgen:
   max_tries: 3                 # K in Algorithm 1
   sim_threshold: 0.35          # tau_sim on TF-IDF cosine
   det_threshold: null          # tau_det; null = detector's FPR-calibrated threshold
-  injection_ratio: 1.0         # synthetic docs per clean doc
+  injection_ratio: 1.0         # synthetic docs per clean doc (> 1: a campaign, more variants of the same items)
   placebo: false               # if true, inject benign paraphrases (noise-floor control)
   evidence_aware: none         # none | aligned | conflict: defense-aware attacker (uses public market evidence <= t)
                                # insider: stress test that opposes the next period's return (sees the future)

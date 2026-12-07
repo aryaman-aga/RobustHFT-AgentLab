@@ -14,6 +14,7 @@ Groups (configs/ablation.yaml):
   weighting    -- static text weights lam (kappa = 0, same evidence and hint), the cost-matched static weight
                   (scripts/calibrate_static_weight.py), kappa sweep without the risk layer, submitted (uncapped) map.
   insider_attack -- evaluation-only stress test: an attacker that opposes the next period's return.
+  campaign     -- attack volume: 1, 2 or 4 synthetic variants per real item a day (misgen.injection_ratio).
   timing       -- news that prices already partly reflect; only with --set data.rho_same_day=0.5 (not in "all").
 The defense and grounding_strength groups evaluate every variant twice: against an
 adaptive attacker (injected__*) and against the frozen attack recorded from the
@@ -60,6 +61,7 @@ FOUR_ARM_GROUPS = (
     "isolation",
     "weighting",
     "insider_attack",
+    "campaign",
     "timing",
 )
 # every variant of a four-arm group (except grounding_strength, which fixes them) states these explicitly
@@ -139,7 +141,7 @@ def main() -> None:
         "--group",
         default="all",
         help="attack | defense | retrieval | grounding_strength | baselines | aware_attack | conflict_handling | "
-        "isolation | weighting | insider_attack | timing | all (all = every group except timing)",
+        "isolation | weighting | insider_attack | campaign | timing | all (all = every group except timing)",
     )
     p.add_argument("--workers", type=int, default=1, help=f"CPU processes, one seed each (e.g. {default_workers()})")
     a = p.parse_args()

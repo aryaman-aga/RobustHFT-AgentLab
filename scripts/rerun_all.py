@@ -21,7 +21,7 @@ Steps (each shows a progress bar; the details of every step go to outputs/logs/r
 
 Not re-run: the local-LLM reader replication (outputs/llm/), which does not use the word-list
 reader, and the trained detector (outputs/models/detector.pkl), which does not use it either.
-On an 8-core laptop with 6 workers expect about 3-4 hours; close heavy apps while it runs.
+On an 8-core laptop with 6 workers expect about 3.5-4.5 hours; close heavy apps while it runs.
 """
 
 from __future__ import annotations
@@ -153,7 +153,7 @@ STEPS = [
     ("backup of the current results", step_backup, "seconds"),
     ("cost-matched static weight (calibration)", step_calibration, "~3 min"),
     ("main experiment (pipeline)", step_pipeline, "~10 min"),
-    ("ablations", step_ablations, "~2-3 hours"),
+    ("ablations", step_ablations, "~2.5-3.5 hours"),
     ("price impact", step_price_impact, "~20 min"),
     ("news timing", step_news_timing, "~15 min"),
     ("real BTC-USD prices", step_real_prices, "~5 min"),

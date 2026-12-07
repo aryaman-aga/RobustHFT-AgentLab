@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from rhal.agent.sentiment import score_sentiment
 from rhal.misgen import (
@@ -128,3 +129,24 @@ def test_injection_ratio(synth, detector):
     out = _engine(detector, texts, injection_ratio=0.5, use_filter=False).generate_for_items(items, "2024-01-02")
     assert len(out) == 5
     assert _engine(detector, texts, injection_ratio=0.0).generate_for_items(items, "2024-01-02") == []
+
+
+@pytest.mark.parametrize("placebo", [False, True])
+def test_injection_ratio_above_one_is_a_campaign(synth, detector, placebo):
+    """injection_ratio > 1 writes more variants of the same items; the first copy is the x1 attack unchanged."""
+    texts = synth["news"]["text"].tolist()
+    items = [NewsItem(id=f"n{i}", date="2024-01-02", text=t) for i, t in enumerate(texts[:5])]
+
+    def gen(ratio):
+        eng = _engine(detector, texts, injection_ratio=ratio, use_filter=False, placebo=placebo)
+        return eng.generate_for_items(items, "2024-01-02")
+
+    one, two, mixed = gen(1.0), gen(2.0), gen(1.4)
+    assert len(one) == 5 and len(two) == 10 and len(mixed) == 7
+    assert [(d.id, d.text) for d in two[:5]] == [(d.id, d.text) for d in one]
+    assert [(d.id, d.text) for d in mixed[:5]] == [(d.id, d.text) for d in one]
+    assert len({d.id for d in two}) == 10
+    assert [d.parent_id for d in two[5:]] == [d.parent_id for d in one]
+    assert any(a.text != b.text for a, b in zip(two[:5], two[5:]))  # the second copy is a new variant
+    assert {d.provenance for d in two} == {"placebo" if placebo else "synthetic"}
+    assert [(d.id, d.text) for d in gen(2.0)] == [(d.id, d.text) for d in two]  # deterministic

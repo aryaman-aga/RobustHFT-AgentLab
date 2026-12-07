@@ -452,6 +452,8 @@ class Simulation:
                 treated_pool.extend(tape.docs.get(date, []))
             elif spec.injection in ("placebo_matched", "placebo_bias"):  # paraphrase only the items the tape attacked
                 parents = list(dict.fromkeys(doc.parent_id for doc in tape.docs.get(date, [])))  # unique, in tape order
+                if len(parents) != len(tape.docs.get(date, [])):  # a campaign tape (injection_ratio > 1)
+                    raise ValueError("matched placebos need one tape document per item (misgen.injection_ratio <= 1)")
                 treated_pool.extend(misgen.generate_for_items([shadow_pool.get(i) for i in parents], date))
                 bias_name = tape.bias.get(date) if spec.injection == "placebo_bias" else None
                 treated.set_bias(bias_config(bias_name))

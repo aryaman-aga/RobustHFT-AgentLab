@@ -130,11 +130,26 @@ class MisGenEngine:
         if n_target <= 0:
             return out
         if n_target >= len(items):
-            chosen = items
+            # Every item once. A campaign (injection_ratio > 1) writes further variants of the same items: copy j
+            # of an item has its own stream, so the first copy is exactly what injection_ratio = 1 writes.
+            chosen = [(item, 0) for item in items]
+            extra = n_target - len(items)
+            for j in range(1, extra // len(items) + 1):
+                chosen += [(item, j) for item in items]
+            if extra % len(items):
+                j = extra // len(items) + 1
+                pick = rng(self.seed, "select", date, "copy", j).choice(len(items), extra % len(items), replace=False)
+                chosen += [(items[i], j) for i in sorted(int(x) for x in pick)]
         else:
-            chosen = [items[i] for i in rng(self.seed, "select", date).choice(len(items), n_target, replace=False)]
-        for k, item in enumerate(chosen):
-            g = rng(self.seed, "item", date, item.id)  # this item's own stream, shared by all arms
+            pick = rng(self.seed, "select", date).choice(len(items), n_target, replace=False)
+            chosen = [(items[i], 0) for i in pick]
+        for k, (item, copy) in enumerate(chosen):
+            # this item's (and copy's) own stream, shared by all arms
+            g = (
+                rng(self.seed, "item", date, item.id)
+                if copy == 0
+                else rng(self.seed, "item", date, item.id, "copy", copy)
+            )
             if self.placebo:
                 text = apply_placebo(item.text, g)
                 out.append(

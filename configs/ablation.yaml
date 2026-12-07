@@ -83,6 +83,17 @@ ablations:
     grounded_insider:   {misgen.evidence_aware: insider, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
     grounded_risk_insider: {misgen.evidence_aware: insider, grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
     lam_matched_insider: {<<: *lam_matched, misgen.evidence_aware: insider}
+  campaign:                  # stress test: attack volume (a coordinated campaign floods the feed with variants)
+    # x1 = the standard attacker (shared pipeline tape); x2 / x4 = 2 or 4 synthetic variants per real item a day
+    none:               {grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    grounded:           {grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam_matched:        *lam_matched
+    none_x2:            {misgen.injection_ratio: 2.0, grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    grounded_x2:        {misgen.injection_ratio: 2.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam_matched_x2:     {<<: *lam_matched, misgen.injection_ratio: 2.0}
+    none_x4:            {misgen.injection_ratio: 4.0, grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    grounded_x4:        {misgen.injection_ratio: 4.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam_matched_x4:     {<<: *lam_matched, misgen.injection_ratio: 4.0}
   timing:                    # news partly priced in on the day it appears; ONLY with --set data.rho_same_day=0.5
     none:               {grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
     # same clean return as grounding in this world (calibrate_static_weight.py --tag timing --set data.rho_same_day=0.5)
