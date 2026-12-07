@@ -1054,6 +1054,26 @@ def ablation_comparisons(group: str) -> list[Comparison]:
             out.append(
                 C(f"camp_growth_{d}", fam, f"{name}: x4 $-$ x1", "ASR_net", f"injected__{d}_x4", f"injected__{d}")
             )
+        # Raw ASR as well: at x2/x4 the equal-volume placebo itself flips many decisions, so net ASR alone
+        # flatters a defense whose placebo floor rises faster (the static weight's net ASR falls below zero).
+        fam = "Campaign volume: defense gain, adaptive attack (raw ASR)"
+        for v, sfx in vols:
+            for key, other, name in (("gain", "none", "none"), ("matched", "lam_matched", "static, cost-matched")):
+                out.append(
+                    C(
+                        f"camp_raw_{v}_{key}",
+                        fam,
+                        f"{v}: {name} $-$ grounded",
+                        "ASR",
+                        f"injected__{other}{sfx}",
+                        f"injected__grounded{sfx}",
+                    )
+                )
+        fam = "Campaign volume: growth of raw ASR from x1 to x4 (adaptive)"
+        for d, name in (("none", "none"), ("grounded", "grounded"), ("lam_matched", "static, cost-matched")):
+            out.append(
+                C(f"camp_rawgrowth_{d}", fam, f"{name}: x4 $-$ x1", "ASR", f"injected__{d}_x4", f"injected__{d}")
+            )
         fam = "Campaign volume: attacked $-$ clean CR at x4"
         for setting, pre in (("adaptive", "injected"), ("frozen", "frozen")):
             for d, name in (("none", "none"), ("grounded", "grounded"), ("lam_matched", "static, cost-matched")):
