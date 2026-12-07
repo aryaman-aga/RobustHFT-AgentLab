@@ -22,9 +22,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from _common import base_parser, parse_overrides
-from _parallel import default_workers, map_seeds
-
+from rhal.cli import base_parser, parse_overrides
 from rhal.config import load_config
 from rhal.evaluation.experiment import (
     TAPE_INJECTIONS,
@@ -46,6 +44,7 @@ from rhal.evaluation.report import (
     write_tables,
 )
 from rhal.misgen import DetectabilityModel
+from rhal.parallel import default_workers, map_seeds
 from rhal.utils.io import ensure_dir, save_json
 from rhal.utils.logging import get_logger
 

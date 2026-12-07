@@ -1,4 +1,4 @@
-/* RobustHFT-AgentLab live demo. Talks to scripts/demo_server.py (GET /api/setup, POST /api/analyze),
+/* RobustHFT-AgentLab live demo. Talks to scripts/tools/demo_server.py (GET /api/setup, POST /api/analyze),
    which runs the experiments' own agent code. No libraries; every number shown comes from the server. */
 (function () {
   "use strict";

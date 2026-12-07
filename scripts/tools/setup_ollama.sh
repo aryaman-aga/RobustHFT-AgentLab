@@ -6,11 +6,11 @@
 #   state   -> .venv/ollama/home             (HOME of the ollama process: its key and history)
 #
 # The wrapper binds the server to 127.0.0.1, so inference never leaves this machine.
-# Deleting .venv removes everything. Usage: `make llm-setup` (or bash scripts/setup_ollama.sh).
+# Deleting .venv removes everything. Usage: `make llm-setup` (or bash scripts/tools/setup_ollama.sh).
 set -euo pipefail
 
 VERSION="${OLLAMA_VERSION:-v0.35.1}"   # pinned release; override with OLLAMA_VERSION=vX.Y.Z
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # scripts/tools/ -> repository root
 VENV="$ROOT/.venv"
 OL="$VENV/ollama"
 BASE="https://github.com/ollama/ollama/releases/download/$VERSION"
@@ -44,7 +44,7 @@ BIN="$(find "$OL/dist" -type f -name ollama -perm -u+x | head -n 1)"
 # wrapper: every ollama call (serve, pull, list) uses the venv-local models, state and host
 cat > "$VENV/bin/ollama" <<EOF
 #!/usr/bin/env bash
-# venv-scoped Ollama (written by scripts/setup_ollama.sh). Nothing outside .venv is touched.
+# venv-scoped Ollama (written by scripts/tools/setup_ollama.sh). Nothing outside .venv is touched.
 export OLLAMA_MODELS="$OL/models"
 export OLLAMA_HOST="\${OLLAMA_HOST:-127.0.0.1:11434}"
 export HOME="$OL/home"

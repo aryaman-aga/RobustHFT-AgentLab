@@ -22,9 +22,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from _common import base_parser, parse_overrides
-from _parallel import default_workers, map_seeds
 
+from rhal.cli import base_parser, parse_overrides
 from rhal.config import load_config
 from rhal.evaluation.experiment import (
     TAPE_INJECTIONS,
@@ -39,6 +38,7 @@ from rhal.evaluation.experiment import (
 from rhal.evaluation.impact import impacted_dataset, sentiment_shifts
 from rhal.evaluation.report import write_tables
 from rhal.misgen import DetectabilityModel
+from rhal.parallel import default_workers, map_seeds
 from rhal.utils.io import ensure_dir, save_json
 from rhal.utils.logging import get_logger
 

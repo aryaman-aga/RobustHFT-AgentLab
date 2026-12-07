@@ -26,7 +26,7 @@ Last updated 8 Dec 2026. The paper was submitted to the AAAI-27 FinFM workshop (
 **Results and paper**
 - 100-seed results, re-run after the text-lookahead fix.
 - IEEE paper (8 pages), merged to `main` in PR #3.
-- Lexicon negation bug fixed (10 Nov 2026); every experiment re-run with `scripts/rerun_all.py` and the paper text re-checked against the new statistics.
+- Lexicon negation bug fixed (10 Nov 2026); every experiment re-run with `scripts/experiments/rerun_all.py` and the paper text re-checked against the new statistics.
 
 **Reviewer round** (merged in PR #4)
 - Local LLM through Ollama, installed inside `.venv`: reader mode (30 seeds) and decider mode (smoke-tested only), with loud failures.

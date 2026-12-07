@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Re-run every word-list (lexicon) experiment and rebuild the paper, in one command.
 
-    .venv/bin/python scripts/rerun_all.py            # everything, on default_workers() cores
-    .venv/bin/python scripts/rerun_all.py --workers 4
-    .venv/bin/python scripts/rerun_all.py --from 4   # resume at step 4 after a stop or a crash
+    .venv/bin/python scripts/experiments/rerun_all.py            # everything, on default_workers() cores
+    .venv/bin/python scripts/experiments/rerun_all.py --workers 4
+    .venv/bin/python scripts/experiments/rerun_all.py --from 4   # resume at step 4 after a stop or a crash
 
 Steps (each shows a progress bar; the details of every step go to outputs/logs/rerun_all.log):
   1. tests            the test suite must pass before hours of computing
@@ -32,8 +32,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from _common import ROOT
-from _parallel import default_workers
+from rhal.cli import ROOT
+from rhal.parallel import default_workers
 
 PY = sys.executable
 OUT = ROOT / "outputs"
@@ -67,15 +67,15 @@ def step_backup(w: int) -> None:
 
 
 def step_pipeline(w: int) -> None:
-    run([PY, "scripts/run_pipeline.py", "--workers", str(w)])
+    run([PY, "scripts/experiments/run_pipeline.py", "--workers", str(w)])
 
 
 def step_ablations(w: int) -> None:
-    run([PY, "scripts/run_ablation.py", "--workers", str(w)])
+    run([PY, "scripts/experiments/run_ablation.py", "--workers", str(w)])
 
 
 def step_price_impact(w: int) -> None:
-    run([PY, "scripts/run_price_impact.py", "--workers", str(w)])
+    run([PY, "scripts/experiments/run_price_impact.py", "--workers", str(w)])
 
 
 def step_real_prices(w: int) -> None:
@@ -83,18 +83,18 @@ def step_real_prices(w: int) -> None:
         print("    skipped: data/real/btc_usd.csv is missing (run `make real-data` once, then --from 6)")
         return
     run(
-        [PY, "scripts/run_pipeline.py", "--seeds", "67", "--out", "outputs/real_btc", "--workers", str(w)]
+        [PY, "scripts/experiments/run_pipeline.py", "--seeds", "67", "--out", "outputs/real_btc", "--workers", str(w)]
         + ["--set", "data.source=real", "--set", "grounding.analog_scale=auto"]
     )
 
 
 def step_report(w: int) -> None:
-    run([PY, "scripts/make_report_tables.py"])
-    run([PY, "scripts/make_paper_figures.py"])
+    run([PY, "scripts/report/make_report_tables.py"])
+    run([PY, "scripts/report/make_paper_figures.py"])
 
 
 def step_showcase(w: int) -> None:
-    run([PY, "scripts/export_frontend_data.py"])
+    run([PY, "scripts/report/export_frontend_data.py"])
 
 
 def step_papers(w: int) -> None:

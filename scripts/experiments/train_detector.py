@@ -11,8 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from _common import base_parser, parse_overrides
-
+from rhal.cli import base_parser, parse_overrides
 from rhal.config import load_config
 from rhal.data.synth import SynthConfig, generate_synthetic_dataset
 from rhal.evaluation.experiment import train_detector

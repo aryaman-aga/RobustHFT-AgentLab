@@ -20,10 +20,10 @@ install-optional:
 	$(PIP) install -r requirements-optional.txt
 
 data:
-	$(PY) scripts/generate_sample_data.py
+	$(PY) scripts/data/generate_sample_data.py
 
 train-detector:
-	$(PY) scripts/train_detector.py
+	$(PY) scripts/experiments/train_detector.py
 
 test:
 	$(PY) -m pytest tests/ -v
@@ -41,33 +41,33 @@ lint:
 	.venv/bin/ruff check src scripts tests
 
 pipeline:
-	$(PY) scripts/run_pipeline.py --config configs/default.yaml
+	$(PY) scripts/experiments/run_pipeline.py --config configs/default.yaml
 
 ablation:
-	$(PY) scripts/run_ablation.py --config configs/default.yaml
+	$(PY) scripts/experiments/run_ablation.py --config configs/default.yaml
 
 # Stress test: the frozen attack also moves the shared price path (gamma = 0, 1, 2)
 price-impact:
-	$(PY) scripts/run_price_impact.py --config configs/default.yaml
+	$(PY) scripts/experiments/run_price_impact.py --config configs/default.yaml
 
 # Real BTC-USD daily prices (yfinance, once) -> data/real/btc_usd.csv; then e.g.
-#   $(PY) scripts/run_pipeline.py --seeds 67 --out outputs/real_btc --set data.source=real --set grounding.analog_scale=auto
+#   $(PY) scripts/experiments/run_pipeline.py --seeds 67 --out outputs/real_btc --set data.source=real --set grounding.analog_scale=auto
 real-data:
-	$(PY) scripts/fetch_real_prices.py
+	$(PY) scripts/data/fetch_real_prices.py
 
 # report.md + paper tables/macros, then the paper's vector figures
 report:
-	$(PY) scripts/make_report_tables.py
-	$(PY) scripts/make_paper_figures.py
+	$(PY) scripts/report/make_report_tables.py
+	$(PY) scripts/report/make_paper_figures.py
 
 # Animated showcase: writes frontend/data.js, then open frontend/index.html in a browser (works offline)
 frontend:
-	$(PY) scripts/export_frontend_data.py
+	$(PY) scripts/report/export_frontend_data.py
 
 # Interactive demo on http://127.0.0.1:8765: type a genuine and a fake headline, see the agent with and
-# without the defense layer (scripts/demo_server.py; loopback only, standard library, Ctrl+C to stop)
+# without the defense layer (scripts/tools/demo_server.py; loopback only, standard library, Ctrl+C to stop)
 demo:
-	$(PY) scripts/demo_server.py
+	$(PY) scripts/tools/demo_server.py
 
 # Uses tectonic if installed (brew install tectonic), else a TeX Live pdflatex+bibtex toolchain.
 paper:
@@ -91,15 +91,15 @@ paper-aaai-zip:
 	cp -R paper/sections paper/tables paper/figures paper/aaai/build/src/
 	rm -f paper/aaai/aaai27_source.zip
 	cd paper/aaai/build/src && zip -qr ../../aaai27_source.zip .
-	$(PY) scripts/export_openreview.py
+	$(PY) scripts/report/export_openreview.py
 	@echo "wrote paper/aaai/aaai27_source.zip: upload it to Overleaf and compile main.tex with pdfLaTeX"
 
 # Anonymized code for double-blind review (tracked code only, identifying lines removed and re-checked)
 supplementary:
-	$(PY) scripts/make_supplement.py
+	$(PY) scripts/report/make_supplement.py
 
 # --- Local LLM (Ollama), installed INSIDE .venv: binary, models and state all live under .venv/ollama ---
-# make llm-setup  -> pinned Ollama build, checksum-verified (scripts/setup_ollama.sh)
+# make llm-setup  -> pinned Ollama build, checksum-verified (scripts/tools/setup_ollama.sh)
 # make llm-up     -> server on 127.0.0.1:11434 in the background (pid + log in .venv/ollama/)
 # make llm-pull   -> pull LLM_MODELS into .venv/ollama/models
 # make llm-down   -> stop the server
@@ -108,7 +108,7 @@ OLLAMA_DIR := .venv/ollama
 LLM_MODELS ?= qwen2.5:7b llama3.2:3b
 
 llm-setup:
-	bash scripts/setup_ollama.sh
+	bash scripts/tools/setup_ollama.sh
 
 llm-up:
 	@test -x $(OLLAMA) || { echo "run 'make llm-setup' first"; exit 1; }

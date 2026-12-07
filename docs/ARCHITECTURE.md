@@ -144,7 +144,7 @@ classDiagram
 
 ```mermaid
 sequenceDiagram
-  participant S as scripts/run_pipeline.py
+  participant S as scripts/experiments/run_pipeline.py
   participant D as train_detector
   participant P as prepare_dataset(seed)
   participant R as Simulation.run(spec)

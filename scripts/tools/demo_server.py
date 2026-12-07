@@ -5,7 +5,7 @@ Standard library only, bound to 127.0.0.1, no internet needed. The demo page cal
   GET  /api/setup    market scenarios, preset headlines and the options the page offers
   POST /api/analyze  run the agent with and without the defense layer on the posted headlines
                      (rhal.demo.Demo.analyze); errors come back as {"error": "..."} with status 400
-Usage: make demo, or .venv/bin/python scripts/demo_server.py [--port 8765] [--no-browser]
+Usage: make demo, or .venv/bin/python scripts/tools/demo_server.py [--port 8765] [--no-browser]
 """
 
 from __future__ import annotations
@@ -15,8 +15,7 @@ import threading
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-from _common import ROOT, base_parser, parse_overrides
-
+from rhal.cli import ROOT, base_parser, parse_overrides
 from rhal.config import load_config
 from rhal.demo import BIASES, PRESETS, READERS, RISK_MODES, Demo, DemoError
 

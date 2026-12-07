@@ -1,13 +1,15 @@
-"""Shared CLI helpers for scripts."""
+"""Shared command-line helpers for the scripts in scripts/ (argument parser, overrides, repository root).
+
+ROOT is the repository root. It is found from this file's location, which works because `make install`
+installs rhal in editable mode (pip install -e .), so this file stays inside the checkout.
+"""
 
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+ROOT = Path(__file__).resolve().parents[2]  # src/rhal/cli.py -> repository root
 
 
 def base_parser(desc: str) -> argparse.ArgumentParser:

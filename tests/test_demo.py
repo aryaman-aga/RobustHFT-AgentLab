@@ -1,4 +1,4 @@
-"""Interactive demo (rhal.demo, scripts/demo_server.py): the presets tell the story their notes claim,
+"""Interactive demo (rhal.demo, scripts/tools/demo_server.py): the presets tell the story their notes claim,
 the clean twin never sees the fake headlines, bad requests fail with a readable message, and the server
 answers on loopback. The demo reuses the experiments' agent code; these tests guard its wiring."""
 
@@ -101,7 +101,7 @@ def test_sentiment_hits_reproduce_the_score(small_dataset):
 
 
 def test_server_answers_on_loopback(demo):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "tools"))
     import demo_server
 
     demo_server.Handler.demo = demo

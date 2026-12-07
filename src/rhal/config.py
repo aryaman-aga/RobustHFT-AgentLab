@@ -35,7 +35,7 @@ class IntradayCfg(_Section):
 
 class DataCfg(_Section):
     # synthetic: generated prices + news; csv: prices + news from files (one fixed path for every seed);
-    # real: a real price history (scripts/fetch_real_prices.py), one historical window per seed, with
+    # real: a real price history (scripts/data/fetch_real_prices.py), one historical window per seed, with
     # template news about the fictional company generated per seed and tied to the real returns
     source: Literal["synthetic", "csv", "real"] = "synthetic"
     csv_prices: str = "data/sample/prices.csv"

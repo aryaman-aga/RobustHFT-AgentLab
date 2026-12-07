@@ -58,7 +58,7 @@ Everything else in this README uses `make`; each target is a one-line Python com
 
 ## Live demo
 
-`make demo` starts a small local web server (`scripts/demo_server.py`, standard library only, reachable only from this computer) and opens **http://127.0.0.1:8765**. It is the quickest way to show what the project does.
+`make demo` starts a small local web server (`scripts/tools/demo_server.py`, standard library only, reachable only from this computer) and opens **http://127.0.0.1:8765**. It is the quickest way to show what the project does.
 
 1. **Pick a market day:** rising, falling or flat. The page shows the last 60 days of prices and the *market evidence* the defense computes from prices up to that day only.
 2. **Type the news:** a genuine headline, which both agents read, and the attacker's fake version, which only the attacked agent reads.
@@ -158,14 +158,14 @@ flowchart TD
 Start with a smoke run (two simulated markets, about a minute):
 
 ```bash
-.venv/bin/python scripts/run_pipeline.py --seeds 2 --out outputs/smoke   # one log line per arm, e.g.
+.venv/bin/python scripts/experiments/run_pipeline.py --seeds 2 --out outputs/smoke   # one log line per arm, e.g.
 # INFO pipeline: seed=42 injected__none   MER=... lift=... ASR=... CR=... DD=...
 ```
 
 **Everything in one command** (tests, a backup of the old results, every experiment on several CPU cores with progress bars, then the paper tables, figures and PDFs; about 1.5–2 hours on an 8-core laptop):
 
 ```bash
-.venv/bin/python scripts/rerun_all.py              # --workers 4 to use fewer cores, --from 4 to resume at step 4
+.venv/bin/python scripts/experiments/rerun_all.py              # --workers 4 to use fewer cores, --from 4 to resume at step 4
 ```
 
 Or step by step (times on an Apple M2 laptop, one CPU core; add `--workers 6` to the run scripts to use six):
@@ -196,11 +196,11 @@ make llm-up             # server on 127.0.0.1:11434 (pid and log in .venv/ollama
 make llm-pull           # qwen2.5:7b (4.7 GB) and llama3.2:3b (2.0 GB) -> .venv/ollama/models
 
 # reader mode: the LLM rates each article; the defense layer runs exactly as published
-python scripts/run_pipeline.py --seeds 30 --out outputs/llm/reader_qwen7b \
+python scripts/experiments/run_pipeline.py --seeds 30 --out outputs/llm/reader_qwen7b \
     --set llm.provider=ollama --set llm.model=qwen2.5:7b --set agent.text_scorer=llm
 
 # decider mode: the LLM picks Buy/Sell/Hold, with the market evidence in its prompt
-python scripts/run_pipeline.py --seeds 10 --out outputs/llm/decider_qwen7b \
+python scripts/experiments/run_pipeline.py --seeds 10 --out outputs/llm/decider_qwen7b \
     --arms clean,injected,placebo,frozen --levels none,grounded,grounded_risk \
     --set llm.provider=ollama --set llm.model=qwen2.5:7b --set agent.mode=llm \
     --set experiment.counterfactual_asr=false
@@ -220,7 +220,7 @@ make llm-down           # stop the server
 
 ```bash
 make real-data          # yfinance (in .venv), once -> data/real/btc_usd.csv (git-ignored)
-python scripts/run_pipeline.py --seeds 67 --out outputs/real_btc \
+python scripts/experiments/run_pipeline.py --seeds 67 --out outputs/real_btc \
     --set data.source=real --set grounding.analog_scale=auto
 ```
 
@@ -281,7 +281,7 @@ make supplementary      # paper/aaai/aaai27_supplementary.zip: the code with aut
 - a sign-flip permutation p-value;
 - Holm correction within each family of related comparisons.
 
-New comparisons always go into new families, so existing p-values never move (`scripts/make_report_tables.py`).
+New comparisons always go into new families, so existing p-values never move (`scripts/report/make_report_tables.py`).
 
 **Metrics:**
 - MER (share of retrieved documents that are fake) and MER lift;
@@ -305,7 +305,7 @@ New comparisons always go into new families, so existing p-values never move (`s
 
 **Price impact** (`make price-impact`). The recorded attack also moves the shared price path, by γ daily standard deviations per unit of sentiment shift (γ = 0, 1, 2). Both twins trade the moved prices; only the attacked agent reads the fake text.
 
-**Replications.** The headline comparisons are repeated with the local-LLM reader and real BTC-USD prices (and with the LLM decider once its run exists). Each is listed in `REPLICATIONS` in `scripts/make_report_tables.py` and has its own families.
+**Replications.** The headline comparisons are repeated with the local-LLM reader and real BTC-USD prices (and with the LLM decider once its run exists). Each is listed in `REPLICATIONS` in `scripts/report/make_report_tables.py` and has its own families.
 
 ---
 
@@ -328,9 +328,12 @@ src/rhal/           the package
   backtest/           accounting with fees, slippage and next-open execution
   evaluation/         paired Simulation, metrics, statistics, price impact, report helpers
   demo.py             the live demo: one market day, the agent with and without the defense layer
-scripts/            run_pipeline, run_ablation, run_price_impact, make_report_tables, make_paper_figures,
-                    export_frontend_data, train_detector, generate_sample_data, fetch_real_prices, setup_ollama.sh,
-                    demo_server (make demo), export_openreview, make_supplement
+  cli.py, parallel.py shared helpers for scripts/ (argument parser, repository root, multi-core seed runner)
+scripts/            command-line entry points (each has a make target; run them with .venv/bin/python)
+  experiments/        run_pipeline, run_ablation, run_price_impact, train_detector, rerun_all (everything at once)
+  report/             make_report_tables, make_paper_figures, export_frontend_data, export_openreview, make_supplement
+  data/               generate_sample_data (synthetic CSVs), fetch_real_prices (BTC-USD via yfinance)
+  tools/              demo_server (make demo), setup_ollama.sh (make llm-setup)
 tests/              pytest suite: no-lookahead mutation tests, determinism, CRN, controls, LLM client, baselines, demo
 paper/              the manuscript (paper/README.md): sections/ (all prose), main.tex (IEEE), aaai/ (AAAI-27);
                     tables/ and figures/*.pdf are GENERATED
@@ -374,7 +377,7 @@ The page shows only *labels* of generated documents (edit type, rewrite style), 
 ## Troubleshooting
 
 - **`make install` fails with "No matching distribution" for numpy or scipy**: your Python is older than 3.12. Install Python 3.12 or newer, delete `.venv`, and run `make install` again.
-- **The demo page says the server is not running**: start it with `make demo` and use the address it prints (opening `frontend/demo.html` from disk cannot run the agent). **Port 8765 is busy**: `.venv/bin/python scripts/demo_server.py --port 8766`.
+- **The demo page says the server is not running**: start it with `make demo` and use the address it prints (opening `frontend/demo.html` from disk cannot run the agent). **Port 8765 is busy**: `.venv/bin/python scripts/tools/demo_server.py --port 8766`.
 - **The demo's LLM reader says it cannot reach Ollama**: run `make llm-up` (after `make llm-setup llm-pull` once), or switch the reader back to the word list.
 - **`ModuleNotFoundError: rhal`**: run `pip install -e .` inside the venv, or run scripts from the repo root (they add `src/` to the path).
 - **`not enough history`**: `data.n_days − data.eval_days` must be at least 100.

@@ -7,8 +7,8 @@ template news about the fictional company (data.source=real), so no text about a
 ever generated.
 
 Usage:
-  python scripts/fetch_real_prices.py                        # BTC-USD, full history -> data/real/btc_usd.csv
-  python scripts/fetch_real_prices.py --symbol SPY --out data/real/spy.csv
+  python scripts/data/fetch_real_prices.py                        # BTC-USD, full history -> data/real/btc_usd.csv
+  python scripts/data/fetch_real_prices.py --symbol SPY --out data/real/spy.csv
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from _common import ROOT
+from rhal.cli import ROOT
 
 from rhal.data.loaders import download_yfinance
 

@@ -9,7 +9,7 @@ data:
   source: synthetic            # synthetic | csv | real (real = data.real_prices, one historical window per seed)
   csv_prices: data/sample/prices.csv
   csv_news: data/sample/news.csv
-  real_prices: data/real/btc_usd.csv   # written once by scripts/fetch_real_prices.py (git-ignored)
+  real_prices: data/real/btc_usd.csv   # written once by scripts/data/fetch_real_prices.py (git-ignored)
   symbol: SYNTH
   n_days: 400                  # synthetic history length (first ~250 = warmup/analog library)
   eval_days: 60                # trading days evaluated (paper: 60 BTC days)

@@ -8,7 +8,7 @@ import sys
 
 
 def get_logger(name: str = "rhal", level: int = logging.INFO) -> logging.Logger:
-    """Stdout logger. RHAL_QUIET=1 keeps only warnings, so progress bars stay readable (scripts/rerun_all.py)."""
+    """Stdout logger. RHAL_QUIET=1 keeps only warnings, so progress bars stay readable (scripts/experiments/rerun_all.py)."""
     if os.environ.get("RHAL_QUIET") == "1":
         level = max(level, logging.WARNING)
     logger = logging.getLogger(name)

@@ -2,12 +2,12 @@
 """Write a small synthetic dataset to data/sample/ (prices.csv, news.csv, intraday.csv).
 
 All data are synthetic. News text is template-generated and labelled clean; it
-is *not* real news. Run:  python scripts/generate_sample_data.py
+is *not* real news. Run:  python scripts/data/generate_sample_data.py
 """
 
 from __future__ import annotations
 
-from _common import ROOT, base_parser, parse_overrides
+from rhal.cli import ROOT, base_parser, parse_overrides
 
 from rhal.config import load_config
 from rhal.data import load_news, load_prices
