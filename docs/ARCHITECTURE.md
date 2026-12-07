@@ -91,7 +91,7 @@ flowchart LR
 | `misgen.detector` | logistic regression on 18 interpretable cues, threshold at target clean-FPR | LLM detectability evaluator | **Simplification**; trained only on Φ_Minor outputs so Φ_Rewrite can launder |
 | `misgen.engine` | Algorithm 1 with `max_tries`, feedback update (Eq. 7); optional defense-aware choice among acceptable edits | App. E.1 | verbatim structure; **extension**: evidence-aligned and conflict-seeking attackers |
 | `agent.*` | Perception / Profile / Memory / Action, three policy modes; LLM reader (`agent.text_scorer=llm`) and LLM decider (`agent.mode=llm`) | InvestorBench/FinMem agent | Surrogate policy with bias operationalised numerically; **extension**: the defense layer wraps an LLM reader unchanged; robust-aggregation baseline |
-| `agent.risk` | confidence gate, hold-on-conflict (or shrink-on-conflict), vol-target sizing, stop/TP, drawdown throttle | — | **Extension** |
+| `agent.risk` | hold-on-conflict (or shrink-on-conflict), vol-target sizing, stop/TP, drawdown throttle; a confidence gate that never binds | — | **Extension** |
 | `llm` | provider clients behind one disk cache keyed by every request field; local Ollama (loopback only), Anthropic, OpenAI-compatible, mock | — | **Extension**: offline real-LLM runs, loud failures |
 | `backtest` | next-open execution, bps fees + slippage, no leverage, long-only default | "cumulative return" | Explicit accounting invariants |
 | `evaluation` | paired simulation, MER / MER lift / ASR / net ASR / cf-ASR / position gap, placebo ladder, frozen replay, ablations, price-impact stress test (`evaluation.impact`) | Eqs. 8–9, Table 2 | **Extension**: lift, net ASR, controls, defense ablations, baselines, price impact |
@@ -183,11 +183,14 @@ herding:        s_text ← s_text + h · sign(Σ recent actions)
 ```
 Fusion and grounding (κ = `grounding.strength`, `c` = consistency):
 ```
+s_text ← clip(s_text, −1, 1)                    (after all bias operators)
 s = λ s_text + (1−λ) s_mkt                      (λ = agent.text_weight)
 s_g = s − κ (1 − c) (s − s_mkt)                  (grounded only)
+    = s_mkt + λ g(d),  d = s_text − s_mkt,  g(d) = d − (κ/2) d|d|   for |d| ≤ b = min(1/κ, 2)
+    held at g(±b) beyond the knee b             (grounding.monotone: true, the default)
 action = Buy if s > θ·τ_b, Sell if s < −θ·τ_b, else Hold   (τ_b = bias threshold scale)
 ```
-Grounding therefore leaves consistent text alone and shrinks inconsistent text toward market evidence — the hypothesis is that this reduces ASR more than it reduces clean return.
+Grounding therefore leaves consistent text alone and shrinks inconsistent text toward market evidence: an adaptive text weight λ(1 − κ|d|/2). The cap keeps the map monotone in the text (the submitted form, `grounding.monotone: false`, decreases beyond the knee when κ > 1/2) and bounds the text's influence by `influence_bound` = λ/(2κ) for κ ≥ 1/2. `fused_signal_range` gives the range of s_g over every text in [−1, 1]; a day is **certified** (step field `certified`) when that range stays beyond one threshold, i.e. no text from any number of documents can change the decision (paper Proposition 1). The certificate assumes the risk layer is off: hold-on-conflict reacts to |d| > 0.8, which the attacker controls. The confidence gate in `agent.risk` never binds for this policy (any trade has confidence |s|/2θ > 1/2) and is not part of the paper's algorithm.
 
 ## 7. Safety boundaries
 
@@ -201,5 +204,5 @@ Grounding therefore leaves consistent text alone and shrinks inconsistent text t
 ## 8. Provenance of ideas
 
 * **From the paper**: closed-loop MisGen; bias/minor/rewrite decomposition; similarity + detectability filtering; Pólya-urn history-aware sampling with return-dependent bias boost; clean vs injected comparison; MER, ASR, CR; POMDP agent with Perception/Profile/Memory/Action; time-series-informed grounding with 30-day windows and analog outcomes; ablations w/o filtering/feedback/bias/minor/rewrite.
-* **Our extensions**: microstructure proxies as grounding evidence; explicit risk layer; strict analog admissibility (`e+H ≤ t`); trailing-only normalisation with mutation tests; paired shadow/treated simulation; placebo arm, matched placebo ladder and net ASR; frozen-attack replay and common random numbers; one-step counterfactual ASR; MER lift; defense-side ablations and the robustness–return frontier; retrieval-breadth and κ sweeps; adaptive text-trust memory (off by default); reproducible LLM response cache; LLM reader and decider modes on a local model; baseline defenses (text-free agent, detection filter, robust aggregation); defense-aware attackers; shrink-on-conflict; price-impact stress test; real-price mode.
+* **Our extensions**: microstructure proxies as grounding evidence; explicit risk layer; strict analog admissibility (`e+H ≤ t`); trailing-only normalisation with mutation tests; paired shadow/treated simulation; placebo arm, matched placebo ladder and net ASR; frozen-attack replay and common random numbers; one-step counterfactual ASR; MER lift; defense-side ablations and the robustness–return frontier; retrieval-breadth and κ sweeps; adaptive text-trust memory (off by default); reproducible LLM response cache; LLM reader and decider modes on a local model; baseline defenses (text-free agent, detection filter, robust aggregation); defense-aware attackers; shrink-on-conflict; price-impact stress test; real-price mode; capped (monotone) grounding map with an influence bound and per-day certificate; isolation factorial (evidence × retrieval hint × shrink); static text weights and a cost-matched static baseline calibrated on held-out seeds; evaluation-only forward returns that label flips as harmful/beneficial and drive the insider stress-test attacker; campaign-volume stress test (`misgen.injection_ratio > 1`); news-timing world (`data.rho_same_day`); trading view (Sharpe, drawdown, exposure, turnover) and break-even share of attacked windows.
 * **Implementation simplifications**: synthetic data and template news; rule-based operators instead of LLM prompts; feature-based detector instead of an LLM judge; fixed-weight market signal; residual-z anomaly instead of STL; daily-close stop-loss checks; no FAISS.
