@@ -8,17 +8,20 @@
 Steps (each shows a progress bar; the details of every step go to outputs/logs/rerun_all.log):
   1. tests            the test suite must pass before hours of computing
   2. backup           copies the current results to outputs/_backup_<time>/ (nothing is deleted)
-  3. pipeline         main experiment, 100 simulated markets
-  4. ablations        every ablation group, 100 markets
-  5. price impact     fake news that also moves prices, 100 markets
-  6. real prices      BTC-USD, 67 windows (skipped if data/real/btc_usd.csv is missing)
-  7. report           paper tables, numbers and figures (make_report_tables, make_paper_figures)
-  8. showcase data    frontend/data.js for the animated showcase
-  9. paper PDFs       IEEE (tectonic) and AAAI (pdfLaTeX from .venv/tinytex), when the tools exist
+  3. calibration      cost-matched static text weight on 50 held-out seeds, both worlds; stops if it
+                      differs from lam_matched / lam_matched_timing in configs/ablation.yaml
+  4. pipeline         main experiment, 100 simulated markets
+  5. ablations        every ablation group except timing, 100 markets
+  6. price impact     fake news that also moves prices, 100 markets
+  7. news timing      pipeline + timing group with news partly priced in (data.rho_same_day = 0.5)
+  8. real prices      BTC-USD, 67 windows (skipped if data/real/btc_usd.csv is missing)
+  9. report           paper tables, numbers and figures (make_report_tables, make_paper_figures)
+ 10. showcase data    frontend/data.js for the animated showcase
+ 11. paper PDFs       IEEE (tectonic) and AAAI (pdfLaTeX from .venv/tinytex), when the tools exist
 
 Not re-run: the local-LLM reader replication (outputs/llm/), which does not use the word-list
 reader, and the trained detector (outputs/models/detector.pkl), which does not use it either.
-On an 8-core laptop with 6 workers expect about 1.5-2 hours; close heavy apps while it runs.
+On an 8-core laptop with 6 workers expect about 3-4 hours; close heavy apps while it runs.
 """
 
 from __future__ import annotations
@@ -38,7 +41,8 @@ from _parallel import default_workers
 PY = sys.executable
 OUT = ROOT / "outputs"
 LOG = OUT / "logs" / "rerun_all.log"
-RESULT_DIRS = ("pipeline", "ablation", "price_impact", "real_btc")
+RESULT_DIRS = ("pipeline", "ablation", "price_impact", "news_timing", "real_btc", "calibration")
+TIMING = ["--set", "data.rho_same_day=0.5"]  # the news-timing world (step 7, calibration --tag timing)
 
 
 def run(cmd: list[str], cwd: Path = ROOT, env: dict | None = None) -> None:
@@ -66,6 +70,28 @@ def step_backup(w: int) -> None:
     print(f"    old results copied to {dest.relative_to(ROOT)}")
 
 
+def step_calibration(w: int) -> None:
+    """Re-derive the cost-matched static weights and stop if configs/ablation.yaml holds other values."""
+    import json
+
+    from rhal.utils.io import load_yaml
+
+    abl = load_yaml(ROOT / "configs" / "ablation.yaml")["ablations"]
+    expect = {
+        "default": abl["weighting"]["lam_matched"]["agent.text_weight"],
+        "timing": abl["timing"]["lam_matched_timing"]["agent.text_weight"],
+    }
+    for tag, extra in (("default", []), ("timing", TIMING)):
+        run([PY, "scripts/calibrate_static_weight.py", "--seeds", "50", "--tag", tag, "--workers", str(w)] + extra)
+        got = json.loads((OUT / "calibration" / f"static_weight_{tag}.json").read_text())["chosen"]
+        if abs(got - expect[tag]) > 1e-9:
+            raise SystemExit(
+                f"\nThe cost-matched static weight ({tag} world) is now {got}, but configs/ablation.yaml says "
+                f"{expect[tag]}. Update it there (and in the paper's text if quoted), then resume with --from 4."
+            )
+        print(f"    {tag} world: lam_matched = {got} (matches configs/ablation.yaml)")
+
+
 def step_pipeline(w: int) -> None:
     run([PY, "scripts/run_pipeline.py", "--workers", str(w)])
 
@@ -78,9 +104,15 @@ def step_price_impact(w: int) -> None:
     run([PY, "scripts/run_price_impact.py", "--workers", str(w)])
 
 
+def step_news_timing(w: int) -> None:
+    out = ["--out", "outputs/news_timing", "--workers", str(w)] + TIMING
+    run([PY, "scripts/run_pipeline.py"] + out)
+    run([PY, "scripts/run_ablation.py", "--group", "timing"] + out)
+
+
 def step_real_prices(w: int) -> None:
     if not (ROOT / "data" / "real" / "btc_usd.csv").exists():
-        print("    skipped: data/real/btc_usd.csv is missing (run `make real-data` once, then --from 6)")
+        print("    skipped: data/real/btc_usd.csv is missing (run `make real-data` once, then --from 8)")
         return
     run(
         [PY, "scripts/run_pipeline.py", "--seeds", "67", "--out", "outputs/real_btc", "--workers", str(w)]
@@ -119,9 +151,11 @@ def step_papers(w: int) -> None:
 STEPS = [
     ("tests", step_tests, "1 min"),
     ("backup of the current results", step_backup, "seconds"),
+    ("cost-matched static weight (calibration)", step_calibration, "~3 min"),
     ("main experiment (pipeline)", step_pipeline, "~10 min"),
-    ("ablations", step_ablations, "~60 min"),
+    ("ablations", step_ablations, "~2-3 hours"),
     ("price impact", step_price_impact, "~20 min"),
+    ("news timing", step_news_timing, "~15 min"),
     ("real BTC-USD prices", step_real_prices, "~5 min"),
     ("paper tables and figures", step_report, "1 min"),
     ("showcase data", step_showcase, "1 min"),

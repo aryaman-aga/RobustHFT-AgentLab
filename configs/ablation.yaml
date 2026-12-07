@@ -49,3 +49,42 @@ ablations:
     hold_conflict:      {misgen.evidence_aware: conflict, grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
     shrink_conflict:    {misgen.evidence_aware: conflict, risk.conflict_mode: shrink, grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
     nohold_conflict:    {misgen.evidence_aware: conflict, risk.hold_on_conflict: false, grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
+  # --- revision (FinFM review, Dec 2026). Variants of these groups never use dots or the name "full". ---
+  isolation:                 # 2x2x2: market evidence (vs crude read) x retrieval-query hint x kappa shrink; risk off
+    crude_nohint_k0:    {grounding.market_signal: crude, grounding.query_hint: false, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    crude_nohint_k07:   {grounding.market_signal: crude, grounding.query_hint: false, grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    crude_hint_k0:      {grounding.market_signal: crude, grounding.query_hint: true, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    crude_hint_k07:     {grounding.market_signal: crude, grounding.query_hint: true, grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    evid_nohint_k0:     {grounding.market_signal: evidence, grounding.query_hint: false, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    evid_nohint_k07:    {grounding.market_signal: evidence, grounding.query_hint: false, grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    evid_hint_k0:       {grounding.market_signal: evidence, grounding.query_hint: true, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    evid_hint_k07:      {grounding.market_signal: evidence, grounding.query_hint: true, grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+  weighting:                 # static text weights (kappa = 0, grounding's evidence and hint) vs adaptive grounding; risk off
+    none:               {grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    text_free:          {agent.mode: rule, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam075:             {agent.text_weight: 0.75, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam060:             {agent.text_weight: 0.60, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam045:             {agent.text_weight: 0.45, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam030:             {agent.text_weight: 0.30, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    lam015:             {agent.text_weight: 0.15, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    # same clean return as grounding on 50 held-out seeds (scripts/calibrate_static_weight.py --tag default)
+    lam_matched: &lam_matched {agent.text_weight: 0.56, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    kappa03:            {grounding.strength: 0.3, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    kappa05:            {grounding.strength: 0.5, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    kappa07:            {grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    kappa10:            {grounding.strength: 1.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    grounding_legacy:   {grounding.monotone: false, grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+  insider_attack:            # stress test: the attacker opposes the next period's return (sees the future; agents never do)
+    none:               {grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    grounded:           {grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    grounded_risk:      {grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
+    lam_matched:        *lam_matched
+    none_insider:       {misgen.evidence_aware: insider, grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    grounded_insider:   {misgen.evidence_aware: insider, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    grounded_risk_insider: {misgen.evidence_aware: insider, grounding.enabled: true, risk.enabled: true, features.micro.enabled: true}
+    lam_matched_insider: {<<: *lam_matched, misgen.evidence_aware: insider}
+  timing:                    # news partly priced in on the day it appears; ONLY with --set data.rho_same_day=0.5
+    none:               {grounding.enabled: false, risk.enabled: false, features.micro.enabled: false}
+    # same clean return as grounding in this world (calibrate_static_weight.py --tag timing --set data.rho_same_day=0.5)
+    lam_matched_timing: {agent.text_weight: 0.51, grounding.strength: 0.0, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}
+    kappa07:            {grounding.strength: 0.7, grounding.enabled: true, risk.enabled: false, features.micro.enabled: true}

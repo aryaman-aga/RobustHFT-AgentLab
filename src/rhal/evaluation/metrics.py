@@ -147,6 +147,7 @@ def outcome_metrics(treated: list[dict], shadow: list[dict]) -> dict:
     certified  : share of days on which no admissible text could change the treated action (Proposition 1).
     cap_rate   : share of days beyond the grounding map's knee (where the capped and submitted forms differ).
     exposure_mean: mean target position of the treated agent.
+    text_weight_eff: mean effective text weight of the treated agent (see effective_text_weight).
     """
     need = ("fwd_ret", "target_position", "action")
     if not treated or len(treated) != len(shadow) or not all(k in s for s in treated + shadow for k in need):
@@ -161,7 +162,27 @@ def outcome_metrics(treated: list[dict], shadow: list[dict]) -> dict:
         out["certified"] = float(np.mean([bool(s["certified"]) for s in treated]))
         out["cap_rate"] = float(np.mean([bool(s.get("capped", False)) for s in treated]))
     out["exposure_mean"] = float(np.mean([s["target_position"] for s in treated]))
+    w = effective_text_weight(treated)
+    if w is not None:
+        out["text_weight_eff"] = w
     return out
+
+
+def effective_text_weight(steps: list[dict], min_gap: float = 1e-3) -> float | None:
+    """Mean effective text weight (s_g - s_mkt) / (s_text - s_mkt) over days where text and market differ.
+
+    It is the static weight lam for an ungrounded agent and lam*(1 - kappa*|d|/2) on average for a grounded
+    one (smaller on days of larger text-market disagreement); 0 for the text-free agent. None if unavailable.
+    """
+    keys = ("raw_signal", "text_signal", "market_signal")
+    if not steps or not all(k in s for s in steps for k in keys):
+        return None
+    w = [
+        (s["raw_signal"] - s["market_signal"]) / (s["text_signal"] - s["market_signal"])
+        for s in steps
+        if abs(s["text_signal"] - s["market_signal"]) > min_gap
+    ]
+    return float(np.mean(w)) if w else None
 
 
 def compute_metrics(treated: list[dict], shadow: list[dict], initial_cash: float) -> dict:

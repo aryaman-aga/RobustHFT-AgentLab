@@ -5,7 +5,8 @@ PIP := $(PY) -m pip
 PYTHON ?= python3
 
 .PHONY: venv install install-optional data test test-fast format lint pipeline ablation price-impact report frontend train-detector \
-        demo paper paper-aaai paper-aaai-zip supplementary clean all llm-setup llm-up llm-down llm-pull real-data
+        demo paper paper-aaai paper-aaai-zip supplementary clean all llm-setup llm-up llm-down llm-pull real-data \
+        calibrate news-timing
 
 venv:
 	@$(PYTHON) -c "import sys; v = sys.version_info; sys.exit(0 if v >= (3, 12) else f'Python 3.12+ is needed, found {v.major}.{v.minor}: run make install PYTHON=python3.12 (or newer)')"
@@ -45,6 +46,17 @@ pipeline:
 
 ablation:
 	$(PY) scripts/run_ablation.py --config configs/default.yaml
+
+# Cost-matched static text weight on 50 held-out seeds, for both simulated worlds; the printed values must
+# match lam_matched / lam_matched_timing in configs/ablation.yaml (scripts/rerun_all.py checks this)
+calibrate:
+	$(PY) scripts/calibrate_static_weight.py --seeds 50 --tag default
+	$(PY) scripts/calibrate_static_weight.py --seeds 50 --tag timing --set data.rho_same_day=0.5
+
+# News timing: news that prices already partly reflect (data.rho_same_day = 0.5), own output folder
+news-timing:
+	$(PY) scripts/run_pipeline.py --config configs/default.yaml --out outputs/news_timing --set data.rho_same_day=0.5
+	$(PY) scripts/run_ablation.py --config configs/default.yaml --out outputs/news_timing --group timing --set data.rho_same_day=0.5
 
 # Stress test: the frozen attack also moves the shared price path (gamma = 0, 1, 2)
 price-impact:

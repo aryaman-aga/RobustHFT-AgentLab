@@ -8,6 +8,13 @@ Groups (configs/ablation.yaml):
   baselines    -- standard alternatives to grounding: text-free agent, detection filter, robust aggregation.
   aware_attack -- an attacker that reads the public market evidence the defense uses (aligned / conflict).
   conflict_handling -- hold-on-conflict vs shrink-on-conflict vs no rule, against a standard and a conflict-seeking attacker.
+  isolation    -- 2x2x2 factorial of what grounding switches on: market evidence (vs the crude read), the
+                  retrieval-query hint, and the kappa shrink (risk off). evid_nohint_k0 approximates
+                  AutoRedTrader-style grounding (evidence as context, no adaptive weighting).
+  weighting    -- static text weights lam (kappa = 0, same evidence and hint), the cost-matched static weight
+                  (scripts/calibrate_static_weight.py), kappa sweep without the risk layer, submitted (uncapped) map.
+  insider_attack -- evaluation-only stress test: an attacker that opposes the next period's return.
+  timing       -- news that prices already partly reflect; only with --set data.rho_same_day=0.5 (not in "all").
 The defense and grounding_strength groups evaluate every variant twice: against an
 adaptive attacker (injected__*) and against the frozen attack recorded from the
 undefended agent of the same seed (frozen__*). The tape is recorded once per seed and attacker
@@ -43,6 +50,24 @@ from rhal.utils.logging import get_logger
 log = get_logger("ablation")
 
 
+# groups evaluated with all four arms (adaptive, frozen, placebo, clean) per variant
+FOUR_ARM_GROUPS = (
+    "defense",
+    "grounding_strength",
+    "baselines",
+    "aware_attack",
+    "conflict_handling",
+    "isolation",
+    "weighting",
+    "insider_attack",
+    "timing",
+)
+# every variant of a four-arm group (except grounding_strength, which fixes them) states these explicitly
+DEFENSE_KEYS = ("grounding.enabled", "risk.enabled", "features.micro.enabled")
+# groups that only make sense in another simulated world, with the --set that creates it; "all" skips them
+WORLD_GROUPS = {"timing": ("data.rho_same_day", "--set data.rho_same_day=0.5 --out outputs/news_timing")}
+
+
 def specs_for(group: str, name: str, ov: dict, cfg) -> list[RunSpec]:
     """Translate a dotted-override dict into paired RunSpecs for the group."""
     g = ov.get("grounding.enabled", cfg.grounding.enabled)
@@ -53,9 +78,13 @@ def specs_for(group: str, name: str, ov: dict, cfg) -> list[RunSpec]:
             RunSpec(f"injected__{name}", "misgen", False, False, False, ov),
             RunSpec(f"placebo__{name}", "placebo", False, False, False, ov),
         ]
-    if group in ("defense", "grounding_strength", "baselines", "aware_attack", "conflict_handling"):
+    if group in FOUR_ARM_GROUPS:
         if group == "grounding_strength":
             g, r, m = True, True, True
+        else:
+            missing = [k for k in DEFENSE_KEYS if k not in ov]
+            if missing:  # a default would silently decide which defense the variant gets
+                raise ValueError(f"ablation {group}.{name}: set {missing} explicitly in configs/ablation.yaml")
         return [
             RunSpec(f"injected__{name}", "misgen", g, r, m, ov),
             RunSpec(f"frozen__{name}", "replay", g, r, m, ov),
@@ -109,7 +138,8 @@ def main() -> None:
     p.add_argument(
         "--group",
         default="all",
-        help="attack | defense | retrieval | grounding_strength | baselines | aware_attack | conflict_handling | all",
+        help="attack | defense | retrieval | grounding_strength | baselines | aware_attack | conflict_handling | "
+        "isolation | weighting | insider_attack | timing | all (all = every group except timing)",
     )
     p.add_argument("--workers", type=int, default=1, help=f"CPU processes, one seed each (e.g. {default_workers()})")
     a = p.parse_args()
@@ -118,7 +148,13 @@ def main() -> None:
         cfg = cfg.with_overrides({"output_dir": a.out})
     n_seeds = a.seeds or cfg.experiment.n_seeds
     abl = load_yaml(a.ablation)["ablations"]
-    groups = list(abl) if a.group == "all" else [a.group]
+    groups = [g for g in abl if g not in WORLD_GROUPS] if a.group == "all" else [a.group]
+    for g in groups:
+        if g in WORLD_GROUPS:
+            key, how = WORLD_GROUPS[g]
+            sec, field = key.split(".")
+            if not getattr(getattr(cfg, sec), field):
+                raise SystemExit(f"group {g} needs its own simulated world: add {how}")
     det_path = Path(cfg.output_dir) / "models" / "detector.pkl"
     if not det_path.exists():
         train_detector(cfg, cfg.seed).save(det_path)

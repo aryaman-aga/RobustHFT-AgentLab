@@ -194,3 +194,17 @@ def test_flip_patterns_survive_a_csv_round_trip(tmp_path):
     save_csv(rows, tmp_path / "r.csv")
     back = pd.read_csv(tmp_path / "r.csv")
     assert back["flips"].tolist() == ["....", "x.x."]
+
+
+def test_effective_text_weight_by_hand():
+    from rhal.evaluation.metrics import effective_text_weight
+    from rhal.grounding import ground_signal
+
+    static = [
+        {"raw_signal": 0.75 * t + 0.25 * m, "text_signal": t, "market_signal": m} for t, m in [(0.8, 0.1), (-0.6, 0.3)]
+    ]
+    assert effective_text_weight(static) == pytest.approx(0.75)
+    t, m = -0.6, 0.3  # |d| = 0.9: weight 0.75 * (1 - 0.7 * 0.45)
+    grounded = [{"raw_signal": ground_signal(t, m, 0.75, 0.7), "text_signal": t, "market_signal": m}]
+    assert effective_text_weight(grounded) == pytest.approx(0.75 * (1 - 0.7 * 0.45))
+    assert effective_text_weight([{"raw_signal": 0.2, "text_signal": 0.2, "market_signal": 0.2}]) is None

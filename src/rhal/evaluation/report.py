@@ -48,6 +48,7 @@ KEY_COLS = [
     "certified",
     "cap_rate",
     "exposure_mean",
+    "text_weight_eff",
     "sharpe",
     "turnover",
     "hold_rate",
