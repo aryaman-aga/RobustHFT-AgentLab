@@ -138,7 +138,7 @@ flowchart TD
 - Without a defense the attack flips 36% of days, but 21 points of that also happen with harmless paraphrases. The misinformation itself causes about 16%.
 - Grounding cuts that by about half and leaves the lowest net ASR of every defense that still reads the news; it beats the best standard defense (the median) by 6.0 points [4.1, 8.0]. It costs about 5 points of return in a clean market.
 - The detector filter caught **0%** of the attacker's fakes at its normal setting, because the attacker already screens its fakes against that detector. At a stricter setting it caught 13% and threw away 25% of the real news.
-- Microstructure features add nothing detectable on synthetic data, and neither does the risk layer on top of grounding: holding on text–market conflict, shrinking the trade instead, or having no conflict rule all give about the same net ASR (7.3–7.7%).
+- Microstructure features add nothing detectable on synthetic data, and neither does the risk layer on top of grounding: holding on text–market conflict, shrinking the trade instead, or having no conflict rule all give about the same net ASR (7.3–7.9%).
 - **The result generalizes.** Grounding's gain holds in every setting we tried:
 
   | Setting | Markets | Net ASR: none → grounded | Reduction (95% CI) |
@@ -159,7 +159,7 @@ Start with a smoke run (two simulated markets, about a minute):
 
 ```bash
 .venv/bin/python scripts/run_pipeline.py --seeds 2 --out outputs/smoke   # one log line per arm, e.g.
-# INFO pipeline: seed=42 injected__none   MER=0.692 lift=1.41 ASR=0.417 CR=+0.171 DD=-0.043
+# INFO pipeline: seed=42 injected__none   MER=... lift=... ASR=... CR=... DD=...
 ```
 
 **Everything in one command** (tests, a backup of the old results, every experiment on several CPU cores with progress bars, then the paper tables, figures and PDFs; about 1.5–2 hours on an 8-core laptop):
@@ -244,7 +244,7 @@ make supplementary      # paper/aaai/aaai27_supplementary.zip: the code with aut
 
 - **Edit the text in `paper/sections/*.tex`**, shared by both builds.
 - Never edit `paper/tables/` or `paper/figures/` by hand: every number in the text is a macro generated from the results.
-- **Target venue:** the AAAI-27 workshop on Foundation Models and Generative AI for Finance (FinFM). Submission is on OpenReview, deadline 20 Nov 2026, 23:59 AoE. The submitted PDF must be compiled with pdfLaTeX, for example by uploading the Overleaf zip.
+- **Status:** submitted on 10 Nov 2026 to the AAAI-27 workshop on Foundation Models and Generative AI for Finance (FinFM, OpenReview, non-archival). Any re-submission PDF must be compiled with pdfLaTeX, for example by uploading the Overleaf zip.
 
 ---
 
@@ -335,7 +335,7 @@ tests/              pytest suite: no-lookahead mutation tests, determinism, CRN,
 paper/              the manuscript (paper/README.md): sections/ (all prose), main.tex (IEEE), aaai/ (AAAI-27);
                     tables/ and figures/*.pdf are GENERATED
 docs/               ARCHITECTURE.md (diagrams, class design), GLOSSARY.md (terms), ROADMAP.md (status and plan)
-reports/midterm/    mid-term BTP report
+reports/            BTP reports: midterm/ (mid-term) and endterm/ (end-term, LaTeX + PDF)
 frontend/           demo.html + demo.js (live demo) and index.html (animated showcase; data.js is GENERATED)
 data/               sample/ and real/ CSVs (git-ignored; written by `make data` and `make real-data`)
 outputs/            every run artifact (git-ignored; regenerate with the make targets)

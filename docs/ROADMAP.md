@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Last updated 19 Oct 2026. Target: AAAI-27 FinFM workshop, submission deadline 20 Nov 2026 (AAAI template, 7 pages plus references and appendix, double-blind). Archival follow-up: IEEE CAI 2027 (call expected for about 31 Mar 2027).
+Last updated 8 Dec 2026. The paper was submitted to the AAAI-27 FinFM workshop (OpenReview, non-archival) on 10 Nov 2026. A revision for an archival venue is in progress on the `paper-v2-revision` branch.
 
 ## Done
 
@@ -26,8 +26,9 @@ Last updated 19 Oct 2026. Target: AAAI-27 FinFM workshop, submission deadline 20
 **Results and paper**
 - 100-seed results, re-run after the text-lookahead fix.
 - IEEE paper (8 pages), merged to `main` in PR #3.
+- Lexicon negation bug fixed (10 Nov 2026); every experiment re-run with `scripts/rerun_all.py` and the paper text re-checked against the new statistics.
 
-**Reviewer round** (branch `feat/reviewer-fixes`)
+**Reviewer round** (merged in PR #4)
 - Local LLM through Ollama, installed inside `.venv`: reader mode (30 seeds) and decider mode (smoke-tested only), with loud failures.
 - Real BTC-USD prices, one historical window per seed.
 - Baselines: text-free agent, detection filter, robust aggregation.
@@ -41,15 +42,15 @@ Last updated 19 Oct 2026. Target: AAAI-27 FinFM workshop, submission deadline 20
 - Live demo (`make demo`): type a genuine and a fake headline and watch the agent with and without the defense layer.
 - README rewritten for a teammate on a new computer; `make install` checks for Python 3.12+.
 
-## Next, up to 20 Nov
+**Submission and reports**
+- AAAI-27 FinFM submission on OpenReview, 10 Nov 2026 (anonymous AAAI build compiled with pdfLaTeX).
+- arXiv package of the named IEEE build (`paper/arxiv/`, git-ignored), built 1 Dec 2026; not posted yet.
+- End-term BTP report (`reports/endterm/`).
 
-| Window | Work |
-|---|---|
-| 19–26 Oct | AAAI-27 build (`paper/aaai/`): anonymised, 7 pages plus appendix; OpenReview profiles for all three authors (institutional e-mail) |
-| 27 Oct – 2 Nov | Internal read-through by all authors |
-| Before 21 Nov | Negation bug fixed in code (10 Nov). Run `scripts/rerun_all.py` (about 1.5–2 h on 6 cores), re-check the paper text against the new numbers, upload the revised PDF to OpenReview |
-| 3–9 Nov | Revisions from the read-through |
-| 10–20 Nov | Polish, final checks (`make lint test report paper`), submit on OpenReview |
+## Now
+
+- Revision on `paper-v2-revision`: capped grounding map, certificate, isolation knobs, money metrics, insider attacker and news-timing experiments, and a 30-seed rerun of the LLM reader.
+- Post the arXiv preprint once all authors agree.
 
 ## Later, for an archival venue
 

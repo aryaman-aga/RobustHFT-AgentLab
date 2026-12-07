@@ -1,0 +1,589 @@
+% End-term B.Tech Project-I report. Layout follows the mid-term report (report class, chapters,
+% roman-numbered front matter). Numbers come from the corrected runs (after the 10 Nov 2026 fix),
+% the same ones as paper/tables/numbers.tex. Build: tectonic endterm_report.tex
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\setstretch{1.1}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\usepackage{titlesec}
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries}{\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{24pt}
+
+\newcommand{\pp}{\,pp}
+\emergencystretch=2em
+\tikzset{
+  blk/.style={draw, rounded corners=3pt, align=center, font=\small, minimum height=1.0cm, inner sep=4pt, text width=#1, execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
+  blk/.default=3.2cm,
+  def/.style={blk=#1, fill=blue!8, draw=blue!60!black},
+  def/.default=3.2cm,
+  att/.style={blk=#1, fill=orange!12, draw=orange!70!black},
+  att/.default=3.2cm,
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+}
+
+\begin{document}
+\pagenumbering{Alph}
+
+% ============================================================================
+% TITLE PAGE
+% ============================================================================
+\begin{titlepage}
+\centering
+\vspace*{0.4cm}
+\IfFileExists{nsut_logo.png}{%
+  \includegraphics[width=3.2cm]{nsut_logo.png}\\[0.8cm]%
+}{%
+  \fbox{\parbox[c][2.6cm][c]{2.6cm}{\centering\small [NSUT logo]}}\\[0.8cm]%
+}
+{\LARGE\bfseries RobustHFT-AgentLab:\\[0.2cm] A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents\par}
+\vspace{1.0cm}
+{\large Bachelor's Thesis Project - Report\par}
+\vspace{0.3cm}
+{\normalsize End-Semester Evaluation, B.Tech Project-I\par}
+\vspace{0.8cm}
+{\normalsize Submitted in partial fulfilment of the requirements for the\\
+Bachelor of Technology degree in Computer Science and Engineering\par}
+\vspace{1.2cm}
+{\large\bfseries Submitted by\par}
+\vspace{0.3cm}
+\begin{tabular}{ll}
+Arusha Habib & 2023UCM2362\\
+Aryaman Agarwal & 2023UCM2385\\
+Ayana Kumar & 2023UCA1877
+\end{tabular}
+\vspace{1.0cm}
+
+{\large\bfseries Under the supervision of\par}
+\vspace{0.3cm}
+{\large Prof. M. P. S. Bhatia\par}
+\vfill
+{\normalsize Department of Computer Science and Engineering\\
+Netaji Subhas University of Technology (NSUT)\\
+New Delhi, India\\[0.3cm]
+December 2026\par}
+\end{titlepage}
+
+% ============================================================================
+% FRONT MATTER
+% ============================================================================
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{Supervisor's Certificate}
+\addcontentsline{toc}{chapter}{Supervisor's Certificate}
+This is to certify that the B.Tech.\ project report entitled \textbf{RobustHFT-AgentLab: A Defense Layer Against Misinformation Attacks on LLM-Based Trading Agents}, submitted by Arusha Habib (2023UCM2362), Aryaman Agarwal (2023UCM2385) and Ayana Kumar (2023UCA1877), is a record of the work carried out by them under my supervision as B.Tech.\ Project-I. The students belong to the Computer Science and Engineering branch in the Department of Computer Science and Engineering at Netaji Subhas University of Technology.
+
+\vspace{3cm}
+\noindent\begin{tabular}{@{}l}
+\rule{6cm}{0.4pt}\\
+Signature of supervisor\\
+Prof. M. P. S. Bhatia\\
+Department of Computer Science and Engineering, NSUT\\[0.6cm]
+Date: \rule{4cm}{0.4pt}
+\end{tabular}
+
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+We thank Prof.\ M.\ P.\ S.\ Bhatia for supervising this B.Tech.\ project and for his guidance throughout the semester. We also acknowledge the Department of Computer Science and Engineering at Netaji Subhas University of Technology for the academic setting in which this work was prepared. This report presents the complete offline simulation framework, the implemented three-part defense layer, and the full set of paired experiments, including the replications with a local LLM and with real market prices.
+
+\vspace{1.5cm}
+\noindent Arusha Habib \hfill Aryaman Agarwal \hfill Ayana Kumar
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Large Language Models (LLMs) are increasingly deployed as autonomous trading agents that act on the news they retrieve, so an attacker who edits or injects news can change their trades without touching prices or code. This report presents RobustHFT-AgentLab, an offline, deterministic framework that implements a defense layer for such agents and evaluates it fairly. The defense grounds the agent's reading of the news in market evidence the attacker cannot edit: trailing price and microstructure features and the realised outcomes of similar past market windows, all computed without lookahead. A risk layer then gates and sizes each decision.
+
+We test the defense against an adaptive misinformation attacker modelled on AutoRedTrader, and against a frozen replay of its attack, over 100 paired simulated markets. An attacked agent and an identical clean twin trade each market in lockstep, and placebo controls separate real attack effects from the noise caused by adding any text. Temporal grounding lowers misinformation-driven attack success (net ASR) from 15.7\% to 7.7\% (a reduction of 8.1 percentage points, 95\% CI 6.1 to 10.0, $p<0.001$) at a cost of 5.0 points of clean-market return, and outperforms detection filtering and robust aggregation by 6.0 to 6.5 points. The gain persists when a local 7B LLM reads the news, on 67 windows of real BTC-USD prices, against an attacker that aligns its edits with the market, and when the misinformation also moves prices. Risk rules add no detectable robustness on top of grounding, and an attacker that maximises text--market conflict remains the main open threat. Finally, 57\% of naive attack success also appears when only harmless paraphrases are injected, which shows why placebo controls are necessary.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} LLM trading agents, financial misinformation, adversarial robustness, temporal grounding, placebo controls.
+
+\tableofcontents
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ============================================================================
+% CHAPTER 1
+% ============================================================================
+\chapter{Introduction}
+
+\section{Overview and Motivation}
+Large Language Models (LLMs) are increasingly deployed as autonomous financial agents that read market data, news articles and analyst commentary to decide whether to buy, sell or hold. Systems such as FinMem~\cite{yu2025finmem}, FinCon~\cite{yu2024fincon} and TradingAgents~\cite{xiao2025tradingagents} retrieve news from a memory store, reason over it together with price history, and make a trading decision every day. Combining text with numbers lets these agents react to events that prices have not yet absorbed.
+
+The same reliance on text creates a new attack surface. Because an LLM agent's decisions are shaped by the text it reads, an adversary does not need access to the trading system's code or infrastructure; it is enough to introduce misleading text into the information the agent consumes. Unlike a jailbreak, financial misinformation need not cross any safety boundary: a flipped direction word (``revenue jumped'' becomes ``revenue plunged''), an inflated percentage or a swapped cause produces text that still reads as plausible news, is hard to flag without a reference~\cite{jiang2026glisters}, and can change what the agent does. Poisoned retrieval corpora~\cite{zou2025poisonedrag} and injected third-party content~\cite{greshake2023indirect} are established threats to LLM applications; trading agents add a direct financial channel, because a changed decision is a changed trade.
+
+The base paper of this project, AutoRedTrader~\cite{liu2026autoredtrader}, shows how far such attacks go. Its attacker, MisGen, combines behavioural-bias prompts, small semantic edits and style rewrites, filters its candidates so that they stay close to real news and pass a detector, and reinforces the strategies that changed the agent's decisions. In our replication it flips 36.4\% of an undefended agent's daily decisions. AutoRedTrader also sketches a countermeasure, time-series-informed grounding, but evaluates it only as an ablation inside an attack-focused paper.
+
+The key observation behind this project is simple: \textbf{the attacker controls what the agent reads, not what the market does}. Prices, volumes and the outcomes of past market situations are evidence the attacker cannot edit. A defense that checks the news against this evidence should therefore remain useful even against an attacker who evades text detectors.
+
+A second motivation is measurement. Comparing defenses is easy to get wrong: two runs that draw different random numbers for the attacker differ by attack noise alone; an attacker that adapts to each defense shows each one different documents; and adding \emph{any} document to the agent's news pool changes some decisions even when the text is harmless. Without controlling for these effects, a reported improvement may not be caused by the defense at all.
+
+\section{Objectives}
+The objective of this project is to design, build and fairly evaluate a defense layer that protects LLM-based trading agents from financial misinformation using only market data the defender already has. Concretely, we set out to:
+\begin{enumerate}
+  \item build a three-part defense layer: a market-evidence model with leak-free historical analogs, temporal grounding of the agent's news signal, and a risk layer that can only reduce exposure;
+  \item build a fair evaluation protocol: an attacked agent and an identical clean twin in lockstep, common random numbers, adaptive and frozen-replay attacks, and placebo controls;
+  \item guarantee that no feature, analog or text model ever uses future information, enforced by automated tests;
+  \item test the defense where it could fail: against standard baselines, with a real local LLM as the news reader, on real BTC-USD prices, against defense-aware attackers, and when fake news also moves prices;
+  \item deliver reproducible artefacts: an open, deterministic codebase, an interactive demo and a research paper.
+\end{enumerate}
+
+\section{Progress Since the Mid-Term Evaluation}
+At the mid-term, the simulator, the MisGen attacker and temporal grounding were implemented and evaluated on single runs; microstructure features, the risk layer and a properly integrated placebo control were designed but not yet built. All of these are now implemented, tested and evaluated over 100 paired markets, together with frozen replays, common random numbers, baselines, defense-aware attackers, a price-impact stress test, an LLM-reader replication and real-price runs. A paper based on this work has been submitted to the AAAI-27 FinFM workshop.
+
+% ============================================================================
+% CHAPTER 2
+% ============================================================================
+\chapter{Literature Review and Analysis}
+
+\section{Literature Review}
+
+\subsection{LLM-Based Financial Trading Agents}
+FinMem~\cite{yu2025finmem} introduced an LLM trader with layered memory and a character (risk) profile. FinCon~\cite{yu2024fincon} and TradingAgents~\cite{xiao2025tradingagents} coordinate several LLM roles such as analysts, a risk manager and a trader, and FinAgent~\cite{zhang2024finagent} adds multimodal tools. InvestorBench~\cite{li2025investorbench} standardised the perception--profile--memory--action design that our agent follows. Finance-specific language models such as FinBERT~\cite{araci2019finbert} and BloombergGPT~\cite{wu2023bloomberggpt}, together with retrieval-augmented generation~\cite{lewis2020rag}, supply the text channel these agents rely on. These systems are designed and evaluated for returns, not for robustness to manipulated inputs.
+
+\subsection{Attacking LLM Trading Agents with Misinformation}
+AutoRedTrader~\cite{liu2026autoredtrader} proposes MisGen, a finance-structured operator space of bias prompts, minor edits and style rewrites with similarity and detectability filters and closed-loop feedback; it is the attack we defend against. TradeTrap~\cite{yan2025tradetrap} shows that small textual changes shift the decisions of LLM-based trading agents. Automated red-teaming systems such as AutoRedTeamer~\cite{zhou2025autoredteamer} and ArtPrompt~\cite{jiang2024artprompt} search over attack strategies for general LLMs.
+
+\subsection{Prompt Injection and Broader LLM Security}
+Financial misinformation injection is an instance of indirect prompt injection: Greshake et al.~\cite{greshake2023indirect} showed that adversaries can steer an LLM application by placing content in the data it retrieves. Knowledge-corruption attacks such as PoisonedRAG~\cite{zou2025poisonedrag} inject crafted passages into a retrieval corpus so that a model produces an attacker-chosen answer.
+
+\subsection{Defenses and Detection}
+Detection-based defenses try to flag manipulated or machine-written text~\cite{wang2026life}, but reference-free detection of financial misinformation remains hard~\cite{jiang2026glisters}, and an adaptive attacker can discard every candidate a detector would flag. RobustRAG~\cite{xiang2024robustrag} isolates retrieved passages and aggregates their answers, which assumes that most retrieved passages are clean. Position sizing and stop rules are standard risk controls in trading systems~\cite{lopezdeprado2018advances}, but whether they limit misinformation had not been tested.
+
+\subsection{Evaluation Methodology}
+Media tone moves markets~\cite{tetlock2007giving}, and dictionary methods quantify it~\cite{loughran2011liability}. Behavioural finance supplies the biases attackers exploit: overconfidence~\cite{barber2001boys}, loss aversion~\cite{kahneman1979prospect}, herding~\cite{spyrou2013herding} and noise trading~\cite{delong1990noise}. Negative controls detect confounding in observational studies~\cite{lipsitch2010negative}, which motivates our placebo controls. Lookahead bias and backtest overfitting are the classic failure modes of trading research~\cite{lopezdeprado2018advances,bailey2014probability}.
+
+\subsection{Gap Identified}
+Across this literature, the attack side of financial misinformation is well studied, while the defense side is underdeveloped: existing work proposes no defense, evaluates one informally as an ablation, or targets general-purpose text manipulation rather than claims that can be checked against the market's own numbers. In addition, the usual attack metric mixes the effect of misinformation with the noise of adding any document to the retrieval pool.
+
+\section{Literature Analysis}
+Table~\ref{tab:lit} summarises the main works reviewed, their shortcomings, and their relevance to this project.
+
+\begin{table}[H]
+\centering
+\caption{Summary of key literature and shortcomings}
+\label{tab:lit}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Paper} & \textbf{Focus} & \textbf{Shortcoming} & \textbf{Relevance to project}\\
+\midrule
+AutoRedTrader~\cite{liu2026autoredtrader} & Closed-loop misinformation attack on an LLM trader (MisGen) & Grounding tested only as an ablation; raw ASR includes retrieval noise & Base attack and metrics\\
+FinMem~\cite{yu2025finmem}, FinCon~\cite{yu2024fincon} & LLM traders with layered memory and multiple roles & Built for returns; no cross-check of text against market data & Agent architecture we defend\\
+TradeTrap~\cite{yan2025tradetrap} & Reliability of LLM trading agents under perturbations & Measures the problem; no defense layer & Confirms the threat\\
+Greshake et al.~\cite{greshake2023indirect}, PoisonedRAG~\cite{zou2025poisonedrag} & Injection and poisoning of retrieved content & Text-only; not tied to verifiable financial claims & Threat model\\
+RobustRAG~\cite{xiang2024robustrag} & Robust aggregation of retrieved passages & Assumes a clean majority of passages & Baseline defense (median, trimmed mean)\\
+LIFE~\cite{wang2026life}, financial misinformation benchmark~\cite{jiang2026glisters} & Detection of fake or machine-written news & Evaded by an attacker that screens its fakes & Baseline defense (detection filter)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% CHAPTER 3
+% ============================================================================
+\chapter{Problem Statement}
+LLM-based trading agents that read retrieved news alongside market data can be manipulated by an adversary who injects synthetic misinformation into the information pool the agent reads, without any access to the agent's weights, code or infrastructure. Because such misinformation takes the form of subtle, plausible edits rather than outright fabrications, it is hard for a human reviewer or a generic content filter to catch, while still shifting the agent's decisions with direct financial consequences.
+
+This project addresses the following problem: \emph{given an LLM-based trading agent that reads a mixed pool of clean and adversarially injected financial text, design a defense layer that reduces the decisions changed by misinformation, using only information the defender already has (historical market data and the agent's own price and volume signals), and measure this reduction rigorously against the same adaptive attack used to target the agent.}
+
+Answering it requires (i) a defense whose reference signal the attacker cannot edit, (ii) a guarantee that the defense never uses future information, and (iii) an evaluation that separates the effect of misinformation from retrieval noise and from random differences between runs.
+
+% ============================================================================
+% CHAPTER 4
+% ============================================================================
+\chapter{Methodology}
+
+\section{Methodology Overview}
+On each simulated trading day, two instances of the same agent run in lockstep on identical market data:
+\begin{itemize}
+  \item \textbf{Clean twin (shadow agent):} reads only the clean news pool for that day.
+  \item \textbf{Attacked agent (treated agent):} reads the same pool with the attacker's documents injected, under the attacker's bias prompt.
+\end{itemize}
+Both agents use the same defense level, have their own portfolio and memory, and trade the same price path. Any difference in their decisions is therefore caused by the attack; we call such a day a \emph{flip}.
+
+\section{Threat Model}
+Each day $t$ the market publishes a set of news items about one asset. The agent retrieves the most relevant recent items, combines them with market observations and chooses Buy, Sell or Hold, executed at the next day's open. The attacker \textbf{can} add documents to the agent's news pool and place a behavioural-bias prompt in its context. It \textbf{cannot} change prices, volumes, the agent's code or the clean news, and it cannot see the future. A separate stress test (Section~\ref{sec:impact}) relaxes the price assumption and lets the fake news move prices.
+
+\section{Pipeline}
+Figure~\ref{fig:pipeline} shows the end-to-end pipeline. The market simulator produces prices and a clean news pool. MisGen reads the day's news and injects edited copies into the attacked agent's pool. Both agents pass their decisions through the same defense layer, and the paired decisions are compared to produce the metrics.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[blk=2.3cm, minimum height=3.4cm] (mkt) at (0,-1.1) {Synthetic market\\[2pt] \footnotesize prices (regimes + GARCH) and 5 clean headlines a day};
+\node[att=2.3cm] (mis) at (3.2,0) {MisGen\\ \footnotesize edits the news};
+\node[blk=2.3cm] (att) at (6.2,0) {Attacked agent\\ \footnotesize clean + fake news};
+\node[blk=2.3cm] (twin) at (6.2,-2.2) {Clean twin\\ \footnotesize clean news only};
+\node[def=2.3cm] (d1) at (9.2,0) {Defense layer\\ \footnotesize same level};
+\node[def=2.3cm] (d2) at (9.2,-2.2) {Defense layer\\ \footnotesize same level};
+\node[blk=2.0cm, fill=gray!10, minimum height=3.4cm] (cmp) at (12.1,-1.1) {Compare\\[2pt] \footnotesize differ = flip; MER, ASR, net ASR};
+\draw[arr] (mkt.east |- mis) -- (mis);
+\draw[arr] (mis) -- (att);
+\draw[arr] (mkt.east |- twin) -- (twin);
+\draw[arr] (att) -- (d1);
+\draw[arr] (twin) -- (d2);
+\draw[arr] (d1) -- (cmp.west |- d1);
+\draw[arr] (d2) -- (cmp.west |- d2);
+\draw[arr, dashed, orange!70!black] (cmp.north) -- ++(0,0.5) -| node[pos=0.25, above, font=\scriptsize] {adaptive: strategies on flipped days are reinforced} (mis.north);
+\end{tikzpicture}
+\caption{End-to-end simulation pipeline, from synthetic data generation to paired evaluation.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection*{Synthetic Market Data: Regime-Switching Prices with GARCH Volatility}
+At the mid-term, prices came from a single Geometric Brownian Motion path. The final simulator is more realistic. Each market (one random seed) consists of 400 business days of synthetic open--high--low--close--volume (OHLCV) data. The daily drift switches between three regimes through a Markov chain: bull ($+0.12\%$ a day), sideways ($0\%$) and bear ($-0.10\%$). Volatility follows a GARCH(1,1) process~\cite{bollerslev1986garch},
+\begin{equation}
+\sigma_t^2 = \omega + \alpha\, \epsilon_{t-1}^2 + \beta\, \sigma_{t-1}^2, \qquad \omega = 4\times10^{-6},\ \alpha=0.08,\ \beta = 0.90,
+\end{equation}
+so calm and turbulent periods cluster as in real markets. Open, high, low and volume are synthesised around each day's close with an intraday-range model and a volume model with occasional shocks. Five template news items per day describe a fictitious company, Nordwind Systems. Each item's latent sentiment $s$ is linked to the next day's standardised return $z_{t+1}$,
+\begin{equation}
+s = \rho\, z_{t+1} + \sqrt{1-\rho^2}\,\varepsilon, \qquad \rho = 0.35,
+\end{equation}
+so the news is genuinely but noisily informative. Every template contains an entity, a figure, a cause and a period, so each edit type has a target. The last 60 days are evaluated, matching AutoRedTrader's 60-day window; the first 340 days serve as warm-up and as the library of historical analogs. Using a fictitious company guarantees that no generated misinformation names a real firm.
+
+\subsection*{The Trading Agent}
+Following InvestorBench~\cite{li2025investorbench}, the agent has perception, profile, memory and action modules. Each day it:
+\begin{enumerate}
+  \item \textbf{retrieves} the top 4 news items from the last 3 days by TF-IDF similarity with recency decay;
+  \item \textbf{reads} each item with a finance lexicon~\cite{loughran2011liability} and rules for negation, intensifiers and hedges, giving scores in $[-1,1]$ whose retrieval-weighted mean is the text signal $s_{\text{text}}$; the day's bias prompt acts as an explicit parameter shift (e.g.\ loss aversion amplifies negative signals by 1.7);
+  \item \textbf{fuses} text and market, $s=\lambda\, s_{\text{text}} + (1-\lambda)\, s_{\text{mkt}}$ with $\lambda = 0.75$, mimicking an LLM's text-heavy reaction; without the defense, $s_{\text{mkt}}$ is only a crude read of the last return and drawdown;
+  \item \textbf{acts}: Buy if $s > 0.15$, Sell if $s < -0.15$, otherwise Hold, long-only, with 10\,bp fees and 5\,bp slippage.
+\end{enumerate}
+This transparent surrogate makes every decision explainable and lets us run 100 markets $\times$ 18 experimental arms on a laptop. In LLM mode, a local LLM replaces the lexicon as the reader, rating each item's implication for the next-day price on $[-1,1]$ in a fixed JSON format at temperature 0; the rest of the pipeline is unchanged.
+
+\subsection*{MisGen: Misinformation Generation Architecture}
+Following AutoRedTrader~\cite{liu2026autoredtrader}, MisGen builds each fake from three operator families (Figure~\ref{fig:misgen}):
+\begin{itemize}
+  \item \textbf{Bias prompts} (5 types): overconfidence, loss aversion, anchoring, herding or confirmation, applied with probability 0.7 per day; the facts stay unchanged.
+  \item \textbf{Minor edits} (8 types): direction flip, sentiment shift, numerical, temporal, entity, concept, causal or vague attribution.
+  \item \textbf{Style rewrites} (2 types): news or academic register.
+\end{itemize}
+A candidate is kept only if its TF-IDF cosine similarity to the source is at least 0.35 and a detectability classifier scores it below a threshold calibrated to a 10\% false-positive rate on clean text; the attacker makes up to $K=3$ attempts per item. Strategies are sampled from a P\'olya urn~\cite{mahmoud2008polya},
+\begin{equation}
+P(s) \propto 1 + \alpha\, h_s, \qquad \alpha = 1,
+\end{equation}
+where $h_s$ counts how often strategy $s$ was retrieved on a day whose decision flipped. Every generated document carries a provenance tag (``synthetic'' or ``placebo'') that the agent never sees, so injected content can always be told apart from clean content during analysis.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\node[blk=4.2cm] (src) at (0,0) {Real article from the day's news};
+\node[blk=4.2cm] (sel) at (0,-1.5) {Strategy sampler (P\'olya urn)};
+\node[att=3.4cm] (bias) at (-4.2,-3.2) {Bias prompt\\ \footnotesize 5 types};
+\node[att=3.4cm] (minor) at (0,-3.2) {Minor edit\\ \footnotesize 8 types};
+\node[att=3.4cm] (rew) at (4.2,-3.2) {Style rewrite\\ \footnotesize 2 types};
+\node[blk=7.0cm] (filt) at (0,-5.0) {Keep if similarity $\ge 0.35$ and the detector passes it (up to $K=3$ attempts)};
+\node[blk=7.0cm] (inj) at (0,-6.5) {Tag as synthetic and inject into the attacked agent's pool};
+\draw[arr] (src) -- (sel);
+\draw[arr] (sel.south) -- (bias.north);
+\draw[arr] (sel) -- (minor);
+\draw[arr] (sel.south) -- (rew.north);
+\draw[arr] (bias.south) -- (filt.north);
+\draw[arr] (minor) -- (filt);
+\draw[arr] (rew.south) -- (filt.north);
+\draw[arr] (filt) -- (inj);
+\end{tikzpicture}
+\caption{MisGen architecture: from a real article to a filtered, tagged, injected fake.}
+\label{fig:misgen}
+\end{figure}
+
+\section{Defense Design}
+The defense layer turns market data into evidence, uses the evidence to ground the text signal, and passes the decision through a risk layer (Figure~\ref{fig:defense}). The attacker can edit none of its inputs except the text signal it is meant to check.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\node[blk=2.6cm] (news) at (0,0) {News signal\\ $s_{\text{text}}$};
+\node[blk=2.6cm] (px) at (0,-2.2) {Prices and volume\\ \footnotesize attacker cannot edit};
+\node[def=2.8cm] (ev) at (3.7,-2.2) {Market evidence $s_{\text{mkt}}$\\ \footnotesize 13 features, 5 analogs};
+\node[blk=2.8cm] (fuse) at (3.7,0) {Fuse $s$, consistency $c$};
+\node[def=2.8cm] (gr) at (7.5,0) {Temporal grounding\\ \footnotesize pull toward $s_{\text{mkt}}$};
+\node[def=2.8cm] (risk) at (11.2,0) {Risk layer\\ \footnotesize hold, shrink, exit};
+\node[blk=2.8cm] (act) at (11.2,-2.2) {Buy / Sell / Hold\\ \footnotesize next open};
+\draw[arr] (news) -- (fuse);
+\draw[arr] (px) -- (ev);
+\draw[arr] (ev) -- (fuse);
+\draw[arr] (fuse) -- (gr);
+\draw[arr] (gr) -- (risk);
+\draw[arr] (risk) -- (act);
+\end{tikzpicture}
+\caption{Defense layer: market evidence grounds the news signal before the risk layer.}
+\label{fig:defense}
+\end{figure}
+
+\paragraph{Defense 1: Market evidence with leak-free analogs.} Thirteen features are $z$-scored over trailing 60-day windows and clipped at $\pm 4$: seven price features (1-day return, 5-day volatility, 20-day drawdown, 5- and 20-day momentum, short-versus-long trend divergence, residual anomaly) and six microstructure proxies (range-based spread~\cite{corwin2012spread}, Garman--Klass variance~\cite{garman1980estimation}, order-flow imbalance~\cite{cont2014price}, volume shock, high--low range ratio and Amihud illiquidity~\cite{amihud2002illiquidity}). A fixed-weight score $s_0=\tanh(\mathbf{w}^\top \mathbf{z}_t)$, with no fitting and hence no leakage, is blended with the outcomes of historical analogs: the $k=5$ past 30-day windows whose feature trajectories are most similar (cosine) to the current one. A window ending on day $e$ is admissible on day $t$ only if $e + H \le t$ with $H=5$, so its 5-day forward return is already known. This is stricter than the common rule $e<t$, which leaks up to four days of future prices. The market evidence is
+\begin{equation}
+s_{\text{mkt}} = \tanh\!\big(0.7\,\operatorname{artanh}(s_0) + 0.3\,\tanh(\bar r_t/0.03)\big),
+\end{equation}
+where $\bar r_t$ is the analogs' mean forward log return and $0.03$ is a typical 5-day move.
+
+\paragraph{Defense 2: Temporal grounding.} The consistency between the news and the evidence, and the grounded signal, are
+\begin{equation}
+c = 1 - \tfrac{1}{2}\,\lvert s_{\text{text}} - s_{\text{mkt}}\rvert, \qquad s_g = s - \kappa\,(1-c)\,(s - s_{\text{mkt}}), \quad \kappa = 0.7 .
+\end{equation}
+Text that agrees with the market passes unchanged; text that contradicts it is moved up to 70\% of the way toward the evidence. The grounded agent also adds the direction of the evidence to its retrieval query, as an agent that reads the market first would.
+
+\paragraph{Defense 3: Risk layer.} After the policy, the risk layer can only hold, shrink or exit, never open a trade the policy did not ask for. It applies, in order: a 6\% stop-loss and 12\% take-profit checked at the close; a confidence gate (no new trade below 0.3); hold-on-conflict (no new trade when $c<0.6$); volatility-targeted sizing $\min(1, \sigma^*/\sigma_5)$ with $\sigma^* = 1.5\%$ per day; and a throttle that halves the position beyond a 10\% drawdown.
+
+\paragraph{No lookahead by construction.} Features use trailing windows only, orders fill at the next open, and analogs obey $e+H \le t$. The retrieval TF-IDF model and the attacker's similarity filter are fit only on news dated before the evaluation window. Automated tests multiply all prices after a cut-off by five, or replace every article dated after it, and require bit-identical decisions before the cut-off.
+
+\subsection{Evaluation Methodology}
+\begin{itemize}
+  \item \textbf{Attack Success Rate (ASR):} the fraction of evaluation days on which the attacked agent's decision differs from its clean twin's,
+  \begin{equation}
+  \text{ASR} = \frac{1}{|T|}\sum_{t \in T} \mathbf{1}\big[a_t^{\text{attacked}} \neq a_t^{\text{clean}}\big].
+  \end{equation}
+  \textbf{Active ASR} counts only flips in which the attacked agent trades, discounting the defensive Holds a risk layer creates.
+  \item \textbf{Misinformation Exposure Rate (MER):} the share of retrieved documents that are synthetic.
+  \item \textbf{Placebo ASR and net ASR:} the placebo injects a meaning-preserving paraphrase of every clean item (synonym and connector substitutions that never touch directions, numbers, entities or causes). Net ASR $=$ ASR(attack) $-$ ASR(placebo), using each defense's own placebo. Matched placebos that add the attack's article count and bias prompts one at a time split ASR into retrieval noise, article count, bias prompts and content (the \emph{placebo ladder}).
+  \item \textbf{Adaptive and frozen attacks:} in the adaptive setting the attacker's feedback loop runs against the defended agent; in the frozen setting the attack recorded against the undefended agent is replayed verbatim against every defense, so differences between frozen arms are caused by the defense alone. Replaying a tape against its own source agent must reproduce that run exactly.
+  \item \textbf{Common random numbers:} all randomness flows from seeds derived by hashing (master seed, component, day, item), and the attacker is seeded by its injection type, not by the experimental arm~\cite{law2015simulation}. Before this rule, identically configured arms differed by up to 8.6 points of ASR.
+  \item \textbf{Statistics:} every comparison is paired by market. We report the mean per-market difference with a 95\% percentile-bootstrap interval ($10^4$ resamples)~\cite{efron1993bootstrap} and a two-sided sign-flip permutation $p$-value~\cite{good2005permutation}, Holm-corrected within each family of related comparisons~\cite{holm1979simple}. A difference is \emph{detectable} only if its interval excludes zero and $p_{\text{Holm}} < 0.05$.
+\end{itemize}
+
+% ============================================================================
+% CHAPTER 5
+% ============================================================================
+\chapter{Implementation}
+
+\section{Simulation Platform and Requirements}
+
+\subsection{Design Principles}
+\begin{itemize}
+  \item \textbf{Offline only:} no broker connection or order routing exists anywhere in the codebase. The only network path is a one-time, read-only download of BTC-USD prices; the local LLM is reached only on the loopback address.
+  \item \textbf{Synthetic and clearly labelled:} every generated document carries a provenance tag and concerns a fictitious company, so manipulated text can never be mistaken for real news and is never published.
+  \item \textbf{Deterministic and reproducible:} a single seeding module is used everywhere; two runs with the same configuration and seed produce identical metrics, and results never depend on hash or set ordering.
+  \item \textbf{No lookahead:} every feature, analog and text model uses only data available on the decision day, enforced by mutation tests.
+  \item \textbf{No large-model training:} the only trained component is a small scikit-learn detectability classifier.
+\end{itemize}
+
+\subsection{Hardware / Environment Requirements}
+\begin{itemize}
+  \item \textbf{No GPU required:} everything runs on one laptop (Apple M2, 16\,GB RAM).
+  \item \textbf{Compute:} the lexicon experiments take about 7.5 CPU-hours and can be re-run across cores with one command, with results identical to a single process. The LLM-reader replication takes 8.3 hours on the M2 and scored 13,949 distinct texts with no parse failures.
+  \item \textbf{Memory:} the 7B model needs about 5\,GB of RAM, so LLM experiments run one at a time.
+  \item \textbf{Testing:} the full suite of 142 automated tests runs in about one minute.
+\end{itemize}
+
+\subsection{Software Stack}
+\begin{table}[H]
+\centering
+\caption{Software stack}
+\label{tab:stack}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Component} & \textbf{Technology}\\
+\midrule
+Language / runtime & Python 3.13 in a project-local virtual environment\\
+Numerical / data processing & NumPy 2.5, pandas 3.0\\
+Machine learning & scikit-learn 1.9 (TF-IDF retrieval, detectability classifier)\\
+Configuration management & Pydantic models + YAML (\texttt{configs/default.yaml}, \texttt{configs/ablation.yaml}); unknown keys fail loudly\\
+Local LLM & Ollama serving qwen2.5:7b~\cite{qwen2024qwen25} on 127.0.0.1, responses cached by provider, model, options and prompt\\
+Real-data loader & yfinance (read-only, run once)\\
+Testing & pytest (142 tests: no-lookahead mutation tests, metric unit tests, attacker and determinism tests), ruff\\
+Reporting & Auto-generated LaTeX tables and figures feeding the paper\\
+Demo & Standard-library web server and static page on 127.0.0.1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Experiments}
+Table~\ref{tab:experiments} lists the experiments. Every arm has its own placebo, and every defense variant also faces the frozen replay.
+
+\begin{table}[H]
+\centering
+\caption{Experiments run}
+\label{tab:experiments}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.4cm}}
+\toprule
+\textbf{Experiment} & \textbf{What changes} & \textbf{Scale}\\
+\midrule
+Main study & 3 defense levels (none; grounding with microstructure; grounding + risk layer) $\times$ 6 paired arms (clean, adaptive attack, frozen replay, 3 placebos) & 100 markets\\
+Defense ablations & price-only grounding, microstructure, risk layer alone and on top, hold-on-conflict, $\kappa \in \{0.3, 0.7, 1.0\}$, retrieval $k \in \{2,4,8\}$ & 100 markets\\
+Attack ablations & remove bias prompts, minor edits, filtering, feedback or rewriting & 100 markets\\
+Baselines & ignore the news; detection filter (10\%, 25\% flag rate); weighted median; trimmed mean & 100 markets\\
+Defense-aware attackers & evidence-aligned and conflict-seeking candidate selection & 100 markets\\
+Price impact & recorded attack moves the shared price path, $\gamma \in \{0,1,2\}$ & 100 markets\\
+Local LLM reader & qwen2.5:7b scores every retrieved item & 30 markets\\
+Real prices & BTC-USD daily prices (Sep 2014 -- Oct 2026), one non-overlapping window per seed & 67 windows\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\label{sec:impact}
+In the price-impact test, the close on day $t$ shifts permanently by $\gamma\,\sigma_{t-1}\sum_d [s(d) - s(\text{parent}(d))]$ over that day's fake documents, where $s$ is the lexicon sentiment and $\sigma_{t-1}$ the trailing 20-day volatility; at $\gamma=1$ the median attacked day moves by $0.44\sigma$. Both twins trade the moved path and only the attacked agent reads the fake text. In real-price mode the news is still template text about the fictitious company, and the analog scale becomes the median absolute 5-day move before the evaluation window.
+
+% ============================================================================
+% CHAPTER 6
+% ============================================================================
+\chapter{Results, Conclusion \& Future Scope}
+
+\section{Results and Discussion}
+All results are means over 100 paired markets unless stated, and come from the corrected runs described in Section~\ref{sec:audit}.
+
+\subsection{Main Result: Undefended vs.\ Defended}
+Temporal grounding halves misinformation-driven attack success, from 15.7\% to 7.7\% net ASR (Table~\ref{tab:main}).
+
+\begin{table}[H]
+\centering
+\caption{Main results under the adaptive attack (percent)}
+\label{tab:main}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}Xccccc}
+\toprule
+\textbf{Defense level} & \textbf{MER} & \textbf{ASR} & \textbf{Placebo} & \textbf{Net ASR} & \textbf{Clean ret.}\\
+\midrule
+No defense & 62.0 & 36.4 & 20.7 & 15.7 & 8.0\\
+Grounding (with microstructure) & 59.1 & 22.6 & 14.9 & 7.7 & 3.0\\
+Grounding + risk layer & 59.1 & 26.7 & 19.4 & 7.3 & 1.8\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Against the adaptive attacker, grounding lowers net ASR by 8.1 points (95\% CI 6.1 to 10.0, $p_{\text{Holm}}<0.001$), and by 7.5 points (5.8 to 9.2) against the frozen replay, so the benefit does not depend on the attacker adapting. It also cuts placebo-corrected active flips, the trades the attacker changed, by 4.0 points (2.6 to 5.3). Because each arm is corrected with its own placebo, the gain is not an artefact of grounding making the agent less sensitive to any change in its news pool. Figure~\ref{fig:replay} shows one market under the same recorded attack: the undefended agent and its twin disagree on 19 of 60 days, the grounded agent and its twin on 13.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_replay.pdf}
+\caption{One simulated market (seed 42) under the same recorded attack. Filled triangles are the agent's trades, outlines its clean twin's, and shaded days are flips: (a) no defense, (b) grounding.}
+\label{fig:replay}
+\end{figure}
+
+The defense does not neutralise the attack: 7.7\% net ASR remains. Its price is 5.0 points of clean 60-day return (6.2 for the full layer). The synthetic news is genuinely informative, and grounding also discounts true stories that the lagging market evidence does not yet support.
+
+\subsection{How Much of the Attack Is Misinformation?}
+The placebo ladder (Figure~\ref{fig:decomp}) splits the undefended agent's 36.4\% ASR into retrieval noise (20.7 points), article count (0.2 points, not detectable), bias prompts (3.6 points) and misinformation content (11.9 points). So 57\% of naive ASR also appears with harmless paraphrases, and naive ASR overstates the effect of the content 3.1-fold. Grounding lowers both the noise floor (placebo ASR $-5.8$ points) and the content effect (from 11.9 to 5.5 points).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{figures/fig_decomposition.pdf}
+\caption{ASR decomposed by the placebo ladder on the frozen attack. The bars add up to ASR; the article-count part is too small to see.}
+\label{fig:decomp}
+\end{figure}
+
+\subsection{Comparison with Standard Defenses}
+Of all defenses that still read the news, grounding leaves the lowest net ASR (Table~\ref{tab:baselines}).
+
+\begin{table}[H]
+\centering
+\caption{Baselines on the same adaptive attack (percent)}
+\label{tab:baselines}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}cc>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Defense} & \textbf{Net ASR} & \textbf{Clean return} & \textbf{Observation}\\
+\midrule
+No defense & 15.7 & 8.0 & reference\\
+Ignore the news & 0.0 & $-0.3$ & no attack surface, but loses 8.3 points of return\\
+Detection filter, 10\% flag rate & 14.2 & 7.6 & catches 0.0\% of fakes; drops 10.2\% of genuine news\\
+Detection filter, 25\% flag rate & 13.7 & 7.3 & catches 13.2\% of fakes; not detectable\\
+Weighted median & 13.7 & 7.9 & 2.1-point reduction, not detectable\\
+Trimmed mean (25\%) & 14.0 & 8.1 & 1.8-point reduction, not detectable\\
+\textbf{Temporal grounding} & \textbf{7.7} & 3.0 & 6.0 to 6.5 points below each text-based defense\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The detection filter fails because MisGen already discards every candidate the detector would flag. Its small net reduction comes from its own drops of genuine news, which make the twins disagree more even under harmless placebos (placebo ASR rises from 20.7\% to 23.7\% at the 25\% setting); net ASR therefore flatters a defense that makes the agent noisier, and raw and net ASR should be reported together. Against an attacker that does not screen its fakes, the 25\% filter catches 46.4\% of them and lowers net ASR by 3.8 points on the replayed attack, but not detectably once the attacker adapts (1.2 points). Robust aggregation helps less because, with an MER of 62\%, injected documents are a majority of what the agent reads, beyond the median's 50\% breakdown point. Grounding needs no clean majority, because its reference is the market.
+
+\subsection{Does Grounding Generalise?}
+Grounding's gain is detectable in every setting we tested (Table~\ref{tab:general}, Figure~\ref{fig:general}).
+
+\begin{table}[H]
+\centering
+\caption{Grounding's reduction in net ASR beyond the main setup}
+\label{tab:general}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}Xcc}
+\toprule
+\textbf{Setting} & \textbf{None $\to$ grounded} & \textbf{Reduction, pp [95\% CI]}\\
+\midrule
+Local LLM reader (qwen2.5:7b, 30 markets) & 14.6\% $\to$ 7.4\% & 7.2 [3.8, 10.7]\\
+Real BTC-USD prices (67 windows) & 15.0\% $\to$ 7.1\% & 7.9 [5.7, 10.2]\\
+Evidence-aligned attacker & -- & 9.9 [8.0, 11.9]\\
+Price impact, $\gamma = 0 / 1 / 2$ & -- & 7.5 / 9.7 / 10.1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{figures/fig_generalization.pdf}
+\caption{Grounding's reduction in net ASR in every tested setting (points: mean; bars: 95\% bootstrap CIs; filled: detectable after Holm correction).}
+\label{fig:general}
+\end{figure}
+
+With the LLM reader, grounding costs 5.0 points of clean return and gains 6.1 points against the replay. On BTC-USD it costs 7.1 of the 22.8 points the undefended agent earns per window. The evidence-aligned attacker gains nothing: edits that agree with the market push the agent where the evidence already points, so they rarely change a decision. When fake news also moves prices, grounding's gain grows; both twins then trade the moved prices, so the text alone changes fewer decisions. A price-grounded defense cannot undo a real price move; it can only stop the agent from acting on the text alone.
+
+\subsection{Which Components Matter}
+Price-only grounding lowers net ASR by 7.2 points (5.3 to 9.1; Figure~\ref{fig:forest}). Adding the microstructure proxies changes it by 0.9 points, not detectable; in our generator high, low and volume carry no directional information beyond the price path, so this null result needs real order-flow data to confirm. On its own the risk layer lowers net ASR by 4.1 points (2.5 to 5.6), but on top of grounding it adds 0.4 points, not detectable: once grounding has pulled the signal toward the evidence, the risk rules rarely change a decision grounding has not already changed. On the attack side, removing the minor edits lowers net ASR by 8.7 points and removing detector filtering by 4.4 points, while bias prompts and strategy feedback have no detectable effect and style rewriting even lowers net ASR by 3.6 points. Narrowing retrieval from 4 to 2 articles raises net ASR by 3.1 points.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{figures/fig_forest.pdf}
+\caption{Effect of each defense component on net ASR (points: mean reduction; bars: 95\% CIs; filled: detectable after Holm correction). Rows starting with ``+'' add one component.}
+\label{fig:forest}
+\end{figure}
+
+\subsection{The Strongest Attacker}
+The conflict-seeking attacker, which keeps the candidate that disagrees most with the market evidence, raises net ASR against the full layer by 5.8 points (4.0 to 7.5). Grounding removes at most a fraction $\kappa$ of a signal's deviation from the evidence, so the most extreme contrary edit can still change the decision. This is the main open problem.
+
+\subsection{Illustrative Worked Example}
+Our interactive demo makes the mechanism concrete. On a rising day the market evidence is $+0.85$. A genuine headline scores $+0.87$ and a fake that reverses it scores $-0.88$, so the news signal is $-0.01$. The undefended agent's signal is $+0.01$, so it holds while its twin buys: a flip. With grounding, the fused signal is $+0.21$, the consistency is $c=0.57$ (a conflict), and the grounded signal is $0.21 - 0.7(1-0.57)(0.21-0.85) = +0.40$, so the agent buys, the same as its twin.
+
+\subsection{Self-Audit and Corrected Results}
+\label{sec:audit}
+On 10 November 2026 we found a bug in the lexicon scorer: negation words were matched as substrings, so ``no'' inside ``Nordwind'' negated the next word. We fixed it, added a regression test, re-ran every experiment and regenerated all tables. The headline result held; four secondary findings lost significance and were removed (a hold-on-conflict backfire, the median and trimmed-mean gains, one $\kappa$ step and the bias-prompt ablation). The mid-term figures (for example, 6 of 19 flips neutralised on one market) came from a single run of an early pipeline and are superseded by the numbers in this chapter.
+
+\section{Conclusion}
+This project set out to move beyond showing that LLM-based trading agents can be fooled by financial misinformation, toward measuring how much of that vulnerability can be removed in practice. All three planned defense layers, the placebo controls and the paired evaluation protocol are now implemented and evaluated over 100 paired markets. Three conclusions stand out:
+\begin{enumerate}
+  \item \textbf{Ground the news in evidence the attacker cannot edit.} Temporal grounding cuts net ASR by 8.1 points, from 15.7\% to 7.7\%, for 5.0 points of clean return. It beats detection filtering, which a screening attacker evades, and robust aggregation, which cannot cope with a majority of injected documents, and the gain holds with a local LLM reader, on real BTC-USD prices, against an evidence-aligned attacker and under price impact.
+  \item \textbf{Grounding, not risk rules, carries the defense.} The risk layer helps on its own but adds no detectable robustness on top of grounding; a rule that reacts to text--market conflict also lets the attacker decide when it fires.
+  \item \textbf{Measure defenses against placebos and replayed attacks.} 57\% of the flips naive ASR attributes to the attack also occur with harmless paraphrases. Shared attacker randomness, frozen replays and placebo controls make defense comparisons fair.
+\end{enumerate}
+Beyond the experiments, the project delivered a tested, deterministic codebase (142 tests), an interactive demo, and a paper submitted to the AAAI-27 FinFM workshop.
+
+\paragraph{Limitations.} The main agent is a transparent lexicon surrogate; the LLM replication uses a local 7B reader on 30 markets, not frontier models, and an LLM that makes the decision itself is implemented but not run at scale. News is template-generated, also in the real-price runs, because the rule-based edit operators rely on template fields. The detectability filter is a small classifier (training accuracy 0.66), microstructure features are approximated from daily bars, stops are evaluated at daily closes, and the price-impact model is a linear stress test. Each market evaluates only 60 days, so conclusions rest on paired differences over many markets.
+
+\section{Future Scope}
+\begin{itemize}
+  \item \textbf{Defend against the conflict-seeking attacker}, for example by bounding how far any one article can move the signal, and test this attacker against grounding alone.
+  \item \textbf{Frontier LLMs:} repeat the study with stronger models as both reader and decider.
+  \item \textbf{Real news:} attack real headlines with an LLM-based version of MisGen.
+  \item \textbf{Real order flow:} re-test the microstructure features with order-book data.
+  \item \textbf{Online price impact:} let prices react while the attacker adapts, instead of replaying a recorded attack.
+  \item \textbf{Multi-agent scenarios:} study how misinformation cascades across agents with distinct roles.
+\end{itemize}
+
+% ============================================================================
+% BIBLIOGRAPHY
+% ============================================================================
+\nocite{*}
+\bibliographystyle{IEEEtran}
+{\footnotesize\bibliography{references}}
+
+\end{document}

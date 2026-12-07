@@ -6,7 +6,7 @@ There are two builds of one text:
 
 | Build | File | Format | Use |
 |---|---|---|---|
-| AAAI-27 | `aaai/main.tex` | AAAI-27 author kit, anonymous, 7 pages + references + technical appendix | Submission to the FinFM workshop (OpenReview, deadline 20 Nov 2026 AoE) |
+| AAAI-27 | `aaai/main.tex` | AAAI-27 author kit, anonymous, 7 pages + references + technical appendix | Submitted to the FinFM workshop on OpenReview, 10 Nov 2026 |
 | IEEE | `main.tex` | IEEEtran conference, with author names | Named preprint and later archival venues |
 
 Both read the same prose (`sections/*.tex`), macros (`preamble.tex`), bibliography, generated tables and figures, so an edit lands in both.
