@@ -164,6 +164,16 @@ class ExperimentCfg(_Section):
     counterfactual_asr: bool = True  # also compute the one-step counterfactual ASR (+1 agent step/day: 3 LLM calls/day instead of 2 in llm mode)
 
 
+class MarketCfg(_Section):
+    """Endogenous-price market with a population of agents (rhal.market, scripts/run_market.py)."""
+
+    n_agents: int = 50
+    weight_spread: float = 0.15  # text weight of agent i ~ text_weight +- spread
+    threshold_spread: float = 0.05  # action threshold of agent i ~ action_threshold +- spread
+    evidence_lag: int = 0  # grounded agents use evidence this many days old (a candidate fix against laundering)
+    prime_block: int = 5  # days the prime-then-push attacker keeps one direction
+
+
 class LLMCfg(_Section):
     """Populated from environment (.env); never from YAML so keys stay out of configs."""
 
@@ -188,6 +198,7 @@ class Config(_Section):
     defense: DefenseCfg = DefenseCfg()
     backtest: BacktestCfg = BacktestCfg()
     experiment: ExperimentCfg = ExperimentCfg()
+    market: MarketCfg = MarketCfg()
     llm: LLMCfg = LLMCfg()
 
     def with_overrides(self, overrides: Mapping[str, Any]) -> "Config":
