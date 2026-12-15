@@ -11,7 +11,7 @@ W=${2:-6}
 case "${1:?stage: grid | lag | llm}" in
 grid)
   O=outputs/market_grid
-  $PY scripts/run_market.py --seeds 100 --shares 0 0.25 0.5 0.75 1 --impacts 0.01 0.02 0.05 0.1 --workers "$W" --out $O ;;
+  $PY scripts/run_market.py --seeds 100 --shares 0 0.25 0.5 0.75 1 --impacts 0.02 0.05 0.1 0.2 --workers "$W" --out $O ;;
 lag)
   O=outputs/market_grid_lag5
   $PY scripts/run_market.py --seeds 100 --shares 0.5 1 --impacts 0.02 0.05 --set market.evidence_lag=5 --workers "$W" --out $O ;;

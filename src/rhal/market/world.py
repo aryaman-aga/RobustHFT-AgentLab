@@ -218,6 +218,10 @@ def signs(decisions: list) -> np.ndarray:
     return np.array([d.action.sign for d in decisions])
 
 
+def targets(decisions: list) -> np.ndarray:
+    return np.array([d.target_position for d in decisions])
+
+
 def run_market(
     cfg: Config,
     ds: Dataset,
@@ -257,8 +261,8 @@ def run_market(
             xs = []
             for e in (sigma, -sigma):
                 clean.see(t, e)
-                xs.append(np.mean([d.target_position for d in clean.probe(t, clean.pool, mem, st)]))
-            gains.append((xs[0] - xs[1]) / (2 * sigma))
+                xs.append(targets(clean.probe(t, clean.pool, mem, st)))
+            gains.append((xs[0] - xs[1]) / (2 * sigma))  # one number per agent
             clean.see(t)
         d_c = clean.decide(t)
         a_c, cert = signs(d_c), np.array([d.certified for d in d_c])
@@ -267,8 +271,8 @@ def run_market(
             w.mark(t)
             s_pub = w.evidence.at(t).market_signal  # public: prices of the attacked market up to t
             w.pool.extend(policy[name].publish(k, date, s_pub))
-            a_text = signs(clean.probe(t, w.pool, mem, st))
-            a_price = signs(w.probe(t, clean.pool, mem, st))
+            d_text, d_price = clean.probe(t, w.pool, mem, st), w.probe(t, clean.pool, mem, st)
+            a_text, a_price = signs(d_text), signs(d_price)
             a_both = signs(w.probe(t, w.pool, mem, st))
             d_w = w.decide(t)
             rec[name].append(
@@ -279,6 +283,8 @@ def run_market(
                     "both": a_both != a_c,
                     "cert": cert,
                     "cert_broken": cert & (a_price != a_c),
+                    "x_text": targets(d_text) - targets(d_c),
+                    "x_price": targets(d_price) - targets(d_c),
                     "disp": float(np.log(w.prices["close"].iat[t] / clean.prices["close"].iat[t])),
                     "dev": s_pub - clean.evidence.at(t).market_signal,
                 }
@@ -287,7 +293,7 @@ def run_market(
                 log.append({"attack": name, "t": t, "clean": a_c.tolist(), "hit": signs(d_w).tolist()})
             w.clear(t, d_w)
         clean.clear(t, d_c)
-    rho = impact * float(np.mean(gains)) if gain else float("nan")
+    rho = impact * np.mean(gains, axis=0) if gain else np.full(cfg.market.n_agents, np.nan)  # feedback gain per agent
     rows = []
     for name, w in hit.items():
         base = {
@@ -295,7 +301,7 @@ def run_market(
             "defended": defended,
             "impact": impact,
             "attack": name,
-            "gain": rho,
+            "gain": float(np.mean(rho)),
             "disp_mean": float(np.mean([abs(x["disp"]) for x in rec[name]])),
             "disp_max": float(np.max([abs(x["disp"]) for x in rec[name]])),
             "evidence_dev": float(np.mean([abs(x["dev"]) for x in rec[name]])),
@@ -305,6 +311,11 @@ def run_market(
             for key in ("flip", "text", "price", "both", "cert"):
                 v = np.array([x[key][idx] for x in rec[name]])
                 base[f"{key}_{who}"] = float(v.mean()) if v.size else float("nan")
+            # daily net order of the group caused by each channel alone (the linear model's T and its response)
+            for key in ("x_text", "x_price"):
+                v = np.array([x[key][idx] for x in rec[name]])
+                base[f"{key}_{who}"] = float(np.abs(v.mean(axis=1)).mean()) if v.size else float("nan")
+            base[f"gain_{who}"] = float(np.mean(rho[idx])) if len(idx) else float("nan")
             c, b = (np.array([x[q][idx] for x in rec[name]]) for q in ("cert", "cert_broken"))
             base[f"cert_broken_{who}"] = float(b.sum() / c.sum()) if c.size and c.sum() else float("nan")
             eq = np.array([[w.state[i].equity, clean.state[i].equity] for i in idx])
